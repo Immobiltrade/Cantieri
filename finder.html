@@ -461,7 +461,8 @@ async function aggiungi(campi, resp) {
 
 $("piu").onclick = () => { selez = "nuovo"; foglio(); setTimeout(() => $("fca").focus(), 250); };
 $("prec").onclick = () => { const n = quantiGiorni(); inizio = mezzanotte(giorniVisti()[0]); inizio.setDate(inizio.getDate() - (n === 6 ? 7 : 3)); disegna(); };
-$("succ").onclick = () => { const g = giorniVisti(); inizio = domani(g[g.length - 1]); if (quantiGiorni() === 6) inizio = lunDi(inizio); disegna(); };
+// in orizzontale (lun-sab) il giorno dopo il sabato è domenica, che lunDi riporterebbe allo stesso lunedì: si salta di 7 giorni (Eric 29/11)
+$("succ").onclick = () => { const g = giorniVisti(); if (quantiGiorni() === 6) { inizio = lunDi(g[0]); inizio.setDate(inizio.getDate() + 7); } else inizio = domani(g[g.length - 1]); disegna(); };
 $("oggi").onclick = () => { inizio = null; disegna(); };
 addEventListener("resize", () => { if (!trascinando) disegna(); });   // girando il telefono: 3 giorni ↔ settimana
 setInterval(carica, 60000);                                         // si aggiorna da sola ogni minuto
