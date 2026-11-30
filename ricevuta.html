@@ -323,7 +323,8 @@ async function crea() {
   $("crea").disabled = true; $("crea").textContent = "Creo la ricevuta…";
   try {
     const lista = elencoScelte(), adesso = new Date(), firma = immagineFirma();
-    const esecutori = [...new Set(lista.map(x => (x.ex || "").trim()).filter(Boolean))];
+    const esecutori = [];   // «musta» e «Musta» una volta sola (maiuscola come la prima volta che compare)
+    lista.forEach(x => { const e = (x.ex || "").trim(); if (e && !esecutori.some(y => y.toLowerCase() === e.toLowerCase())) esecutori.push(e); });
     const r = {id: nuovoId(), firmata_il: adesso.toISOString(), ca: st.ca || "", pr: st.pr || "", cliente: st.cliente.trim(),
       preparata_da: O ? nomeOperaio : st.chi, note: st.note.trim(), voci: lista.map(x => ({id: x.id, t: x.t})),
       eseguiti_da: O ? nomeOperaio : esecutori.join(", ")};
