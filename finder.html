@@ -70,6 +70,7 @@ header h1 span{color:var(--arancio)}
 #foglio button.primo{background:var(--arancio);border-color:var(--arancio);color:#fff}
 #foglio{max-height:88vh}
 #foglio label{display:block;font-size:12px;color:var(--grigio);margin:9px 0 3px;font-weight:600}
+#foglio .facolt{font-weight:400;font-style:italic;color:#EE8524}
 #foglio input,#foglio textarea,#foglio select{display:block;width:100%;margin-top:3px;border:1px solid #cfd6e1;border-radius:8px;padding:9px 10px;font:inherit;font-size:16px;color:var(--blu);background:#fff}
 #foglio textarea{resize:vertical}
 #foglio .due{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -387,6 +388,7 @@ function foglio() {
   const pezzi = eventi.filter(e => e.id === selez), e = pezzi[0];
   const lv = nuovo ? 2 : livello(x), du = nuovo ? 2 : (parseFloat(x.du) || ""), dd = s => s ? s.slice(8, 10) + "/" + s.slice(5, 7) : "";
   const scad = nuovo ? iso(new Date(Date.now() + 15 * 864e5)) : (x.d || "");
+  const giorno0 = !nuovo && fissato(x) ? iso(fissato(x)) : "";   // Eric 30/11: giorno scelto a mano (facoltativo)
   const cantieri = [...new Set(tuttiCantieri.concat(righe.map(r => r.ca || "")))].filter(Boolean).sort();
   f.innerHTML = `<h3>${nuovo ? `Nuova cosa da fare per ${esc(NOME)}` : "Modifica l'intervento"}</h3>
     <div class="due"><label>Cantiere *<input id="fca" list="elca" value="${esc(x.ca || "")}" placeholder="es. VIA ANDORNO" autocapitalize="characters"></label>
@@ -396,6 +398,8 @@ function foglio() {
     <label>Priorità</label><div class="lv" id="flv">${[1, 2, 3].map(n => `<button type="button" data-lv="${n}" class="${n === lv ? "on" : ""}" style="--c:${COL_LV[n]}">${LIVELLI[n]}</button>`).join("")}</div>
     <div class="due"><label>Durata (ore)<input id="fdu" type="number" inputmode="decimal" min="0.25" step="0.25" value="${du}" placeholder="2 (stimata)"></label>
       <label>Entro il<input id="fd" type="date" value="${esc(scad)}"></label></div>
+    <label>Giorno in cui farlo <span class="facolt">(facoltativo)</span><input id="fg" type="date" value="${esc(giorno0)}"></label>
+    <div class="r" style="margin-top:-4px">Se lo lasci vuoto, il giorno lo decide il calendario in automatico. Se lo scegli, comincia quel giorno alle 8:00.</div>
     ${nuovo ? `<label>Responsabile (chi controlla)<select id="fps">${RESPONSABILI.map(r => `<option${r === "Eric" ? " selected" : ""}>${r}</option>`).join("")}</select></label>` : ""}
     <label>Note<textarea id="fnt" rows="2">${esc(x.nt || "")}</textarea></label>
     ${e ? `<div class="r">${pezzi.map(p => `${dataLunga(p.a)} ${hhmm(minDi(p.a))}–${hhmm(minDi(p.b))}`).join(" · ")}${e.fissato ? " · 📌 messo a mano" : ""}</div>` : ""}
@@ -414,7 +418,9 @@ function foglio() {
     const v = parseFloat(String($("fdu").value).replace(",", "."));
     const campi = {ca, pr: $("fpr").value.trim().toUpperCase(), t: t[0].toUpperCase() + t.slice(1), nt: $("fnt").value.trim(),
                    d: $("fd").value || "", du: v > 0 ? Math.round(v * 4) / 4 : null, lv: sceltoLv};
-    if (nuovo) aggiungi(campi, $("fps").value); else modifica(selez, campi);
+    const g = $("fg").value, id = selez;
+    if (nuovo) { if (g) campi.inizio = inizioDelGiorno(g, null); aggiungi(campi, $("fps").value); }
+    else { modifica(id, campi); if (g !== giorno0) salva(id, {inizio: g ? inizioDelGiorno(g, fissato(x)) : null}); }
     selez = null; foglio();
   };
 }
@@ -433,6 +439,12 @@ async function elimina(id) {
   carica();
 }
 
+// Eric 30/11: giorno scelto (facoltativo) → inizio; alle 8:00, o all'ora che aveva già se era fissato; vuoto = automatico
+function inizioDelGiorno(g, prima) {
+  const [y, m, d] = g.split("-").map(Number);
+  return new Date(y, m - 1, d, 0, prima ? minDi(prima) : ORARI[0][0]).toISOString();
+}
+
 async function modifica(id, campi) {
   const x = righe.find(r => r.id === id);
   if (x) Object.assign(x, campi);
@@ -446,7 +458,7 @@ async function aggiungi(campi, resp) {
   const id = crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2);
   const riga = {id, ca: campi.ca, pr: campi.pr, t: campi.t, ps: resp ? [resp] : [], s: 0, ex: NOME, nt: campi.nt, d: campi.d,
                 creata: oggiIso(), autore: NOME + " Finder", du: campi.du};
-  righe.push(Object.assign({}, riga, {lv: campi.lv}));
+  righe.push(Object.assign({}, riga, {lv: campi.lv, inizio: campi.inizio || null}));
   disegna();
   try {
     await rpc("cantieri_salva", {riga});
@@ -454,6 +466,10 @@ async function aggiungi(campi, resp) {
     if (campi.lv !== 2) {
       try { await rpc("cantieri_finder_modifica", {vid: id, campi: {lv: campi.lv}}); }
       catch (e) { avviso("Aggiunto, ma la priorità non è salvata: " + (e.stato === 404 ? "va lanciato una volta il file «supabase_cantieri_finder_modifica.sql» in Supabase." : e.message)); }
+    }
+    if (campi.inizio) {
+      try { await rpc("cantieri_calendario", {vid: id, campi: {inizio: campi.inizio}}); }
+      catch (e) { avviso("Aggiunto, ma il giorno scelto non è salvato: " + e.message); }
     }
   } catch (e) { avviso("Non aggiunto: " + e.message); }
   carica();
