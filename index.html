@@ -79,6 +79,11 @@ textarea { min-height: 96px; resize: vertical }
 .inv b { font-size: 12px; letter-spacing: .3px }
 .vuoto { text-align: center; padding: 40px 16px; color: var(--muted) }
 .vuoto b { color: var(--fg); display: block; font-size: 18px; margin-bottom: 8px }
+/* Eric 30/11: la ricevuta firmata si fa soprattutto da qui: pulsante grande in cima */
+.ricevuta { display: flex; align-items: center; justify-content: center; gap: 12px; text-decoration: none; border-radius: 12px;
+  padding: 13px 15px; font-size: 18px; font-weight: 700; background: var(--card); color: var(--fg); border: 2px solid #EE8524 }
+.ricevuta > span:first-child { font-size: 26px }
+.ricevuta small { display: block; font-size: 14px; font-weight: 500; color: var(--muted) }
 .mic { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; border: 0; border-radius: 12px;
   padding: 15px; font-size: 18px; font-weight: 700; background: var(--navy); color: var(--navy-fg) }
 .mic .pallino { width: 14px; height: 14px; border-radius: 50%; background: #e24b4a }
@@ -97,7 +102,6 @@ textarea { min-height: 96px; resize: vertical }
 <body>
 <header class="barra">
   <h1>Nuova <b>segnalazione</b></h1>
-  <a id="vai-ricevuta" href="ricevuta.html">✍️ Ricevuta</a>
   <a id="vai-bacheca" href="bacheca.html">Bacheca</a>
 </header>
 
@@ -106,6 +110,7 @@ textarea { min-height: 96px; resize: vertical }
 </main>
 
 <main id="form-main" hidden>
+  <a class="ricevuta" id="ricevuta-grande" href="ricevuta.html"><span>✍️</span><span>Ricevuta lavori fatti<small>da far firmare al cliente</small></span></a>
   <div class="campo voce">
     <button type="button" class="mic" id="mic"><span class="pallino"></span><span id="mic-t">Registra a voce</span></button>
     <div class="legenda">
@@ -194,7 +199,7 @@ if (daLink) scrivi("cantieri-k", daLink);
 const K = daLink || leggi("cantieri-k", "");
 if (K && !daLink) history.replaceState(null, "", location.pathname + location.search + "#k=" + encodeURIComponent(K));
 $("vai-bacheca").href = "bacheca.html#k=" + encodeURIComponent(K);
-$("vai-ricevuta").href = "ricevuta.html#k=" + encodeURIComponent(K);
+$("ricevuta-grande").href = "ricevuta.html#k=" + encodeURIComponent(K);
 
 // Android: manifest creato qui, con dentro il link col codice
 if (K) {
@@ -410,7 +415,7 @@ $("mic").onclick = () => {
 };
 
 // ---------- avvio
-if (!K) { $("senza-codice").hidden = false; $("vai-bacheca").hidden = true; $("vai-ricevuta").hidden = true; }
+if (!K) { $("senza-codice").hidden = false; $("vai-bacheca").hidden = true; }
 else {
   $("form-main").hidden = false; $("fondo").hidden = false;
   $("d").value = traGiorni(15);
