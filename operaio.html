@@ -72,6 +72,9 @@ h2.giorno:first-child { margin-top: 6px }
 button:disabled, label.off { opacity: .45; pointer-events: none }
 .inv { color: var(--muted); font-size: 14px; padding: 0 14px 8px }
 svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round }
+/* Eric 30/11: ricevuta di lavoro fatto firmata dal cliente sul telefono (ricevuta.html) */
+a.ricevuta { display: flex; align-items: center; justify-content: center; height: 54px; border-radius: 12px; background: var(--card);
+  border: 2px solid #EE8524; color: var(--fg); font-weight: 700; font-size: 17px; text-decoration: none; margin: 0 0 6px }
 footer { text-align: center; color: var(--muted); font-size: 13px; margin-top: 16px }
 </style>
 </head>
@@ -82,6 +85,7 @@ footer { text-align: center; color: var(--muted); font-size: 13px; margin-top: 1
 </header>
 <main>
   <div id="msg"></div>
+  <a id="vai-ricevuta" class="ricevuta" href="ricevuta.html">✍️ Ricevuta da far firmare al cliente</a>
   <div id="lista"></div>
   <footer id="piede"></footer>
 </main>
@@ -100,6 +104,7 @@ const urlFoto = p => SUPA_URL + "/storage/v1/object/public/cantieri/" + p.split(
 const daLink = new URLSearchParams(location.hash.slice(1)).get("o");
 if (daLink) scrivi("cantieri-o", daLink);
 const O = daLink || leggi("cantieri-o", "");
+if (O) document.getElementById("vai-ricevuta").href = "ricevuta.html#o=" + encodeURIComponent(O);
 if (O && !daLink) history.replaceState(null, "", location.pathname + location.search + "#o=" + encodeURIComponent(O));
 if (O) {  // Android: «Aggiungi a schermata Home» tiene il codice
   const base = location.href.replace(/[#?].*$/, "").replace(/[^/]*$/, "");

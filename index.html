@@ -97,6 +97,7 @@ textarea { min-height: 96px; resize: vertical }
 <body>
 <header class="barra">
   <h1>Nuova <b>segnalazione</b></h1>
+  <a id="vai-ricevuta" href="ricevuta.html">✍️ Ricevuta</a>
   <a id="vai-bacheca" href="bacheca.html">Bacheca</a>
 </header>
 
@@ -193,6 +194,7 @@ if (daLink) scrivi("cantieri-k", daLink);
 const K = daLink || leggi("cantieri-k", "");
 if (K && !daLink) history.replaceState(null, "", location.pathname + location.search + "#k=" + encodeURIComponent(K));
 $("vai-bacheca").href = "bacheca.html#k=" + encodeURIComponent(K);
+$("vai-ricevuta").href = "ricevuta.html#k=" + encodeURIComponent(K);
 
 // Android: manifest creato qui, con dentro il link col codice
 if (K) {
@@ -408,7 +410,7 @@ $("mic").onclick = () => {
 };
 
 // ---------- avvio
-if (!K) { $("senza-codice").hidden = false; $("vai-bacheca").hidden = true; }
+if (!K) { $("senza-codice").hidden = false; $("vai-bacheca").hidden = true; $("vai-ricevuta").hidden = true; }
 else {
   $("form-main").hidden = false; $("fondo").hidden = false;
   $("d").value = traGiorni(15);

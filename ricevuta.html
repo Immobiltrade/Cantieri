@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1d2b44">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Ricevuta">
+<link rel="apple-touch-icon" href="icona-180.png">
+<title>Ricevuta lavori</title>
+<style>
+/* Ricevuta di lavoro fatto firmata dal cliente sul telefono (Eric 30/11/2026).
+   Con #k= (link della bacheca, responsabili) si vedono tutte le cose aperte; con #o= (link dell'operaio) solo le sue.
+   1 cantiere e appartamento → 2 voci da spuntare → 3 cliente → 4 firma col dito → PDF Immobiltrade da mandare.
+   Il PDF va in Supabase (cantieri_ricevuta_salva: le voci diventano «Chiusa»); senza rete resta in coda e parte dopo. */
+:root {
+  --bg: #f3f4f7; --card: #ffffff; --fg: #1d2b44; --muted: #5f6a82; --line: #dce0e8; --chip: #eceef3;
+  --accent: #EE8524; --accent-bg: #fff1e3; --navy: #1d2b44; --navy-fg: #ffffff;
+  --ok: #2e7d32; --ok-bg: #e6f4e7; --red: #c62828; --red-bg: #fde8e8; --orange: #b45a00; --orange-bg: #fff1dc;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #10151e; --card: #19202d; --fg: #eef1f6; --muted: #9ba4b6; --line: #2b3446; --chip: #242d3e;
+  --accent-bg: #3a2a14; --navy: #0b0f16; --navy-fg: #eef1f6; --ok: #5cb860; --ok-bg: #1d3322; --red: #ef6b6b; --red-bg: #3a1c1f;
+  --orange: #ffb35c; --orange-bg: #3a2a14; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #10151e; --card: #19202d; --fg: #eef1f6; --muted: #9ba4b6; --line: #2b3446; --chip: #242d3e;
+  --accent-bg: #3a2a14; --navy: #0b0f16; --navy-fg: #eef1f6; --ok: #5cb860; --ok-bg: #1d3322; --red: #ef6b6b; --red-bg: #3a1c1f;
+  --orange: #ffb35c; --orange-bg: #3a2a14; color-scheme: dark }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent }
+html, body { margin: 0; overflow-x: hidden }
+body { background: var(--bg); color: var(--fg); font: 17px/1.4 var(--font); padding-bottom: calc(24px + env(safe-area-inset-bottom)) }
+header { background: var(--navy); color: var(--navy-fg); padding: calc(14px + env(safe-area-inset-top)) 16px 14px;
+  display: flex; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 2 }
+header h1 { margin: 0; font-size: 21px; flex: 1 }
+header small { display: block; font-size: 13px; font-weight: 400; opacity: .75 }
+header a { color: inherit; text-decoration: none; background: rgba(255,255,255,.14); border-radius: 10px; padding: 10px 12px; font-size: 15px; font-weight: 600 }
+main { padding: 12px 16px; max-width: 640px; margin: 0 auto }
+.avviso { background: var(--orange-bg); color: var(--orange); border-radius: 10px; padding: 10px 12px; margin: 0 0 12px; font-size: 15px }
+.avviso.err { background: var(--red-bg); color: var(--red) }
+.avviso.ok { background: var(--ok-bg); color: var(--ok) }
+.passo { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin: 0 0 14px }
+.passo h2 { margin: 0 0 10px; font-size: 18px; display: flex; align-items: center; gap: 10px }
+.passo h2 b { background: var(--accent); color: #fff; border-radius: 50%; width: 28px; height: 28px; display: inline-flex;
+  align-items: center; justify-content: center; font-size: 15px; flex: none }
+.passo.spento { opacity: .45; pointer-events: none }
+.chips { display: flex; flex-wrap: wrap; gap: 8px }
+.chips button { border: 2px solid var(--line); background: var(--chip); color: var(--fg); border-radius: 999px; padding: 9px 14px;
+  font: 600 16px var(--font); min-height: 44px }
+.chips button small { font-weight: 500; color: var(--muted); margin-left: 4px }
+.chips button.on { border-color: var(--accent); background: var(--accent-bg) }
+.sotto { color: var(--muted); font-size: 14px; margin: 12px 0 6px }
+.voce { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border: 2px solid var(--line); border-radius: 12px; margin: 0 0 8px; cursor: pointer }
+.voce.on { border-color: var(--ok); background: var(--ok-bg) }
+.voce .sp { width: 28px; height: 28px; border-radius: 8px; border: 2px solid var(--muted); flex: none; display: flex; align-items: center; justify-content: center; font-weight: 800; color: #fff }
+.voce.on .sp { background: var(--ok); border-color: var(--ok) }
+.voce .tx { flex: 1; min-width: 0 }
+.voce .tx div:first-child { font-size: 17px }
+.voce .tx small { color: var(--muted); font-size: 14px; display: block; margin-top: 2px }
+.voce .via { background: none; border: 0; color: var(--muted); font-size: 22px; padding: 0 4px }
+.riga { display: flex; gap: 8px; margin-top: 6px }
+.riga input { flex: 1 }
+label.lb { display: block; font-size: 14px; color: var(--muted); margin: 10px 0 4px }
+input[type=text], textarea, select { width: 100%; font: 17px var(--font); padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--bg); color: var(--fg) }
+textarea { min-height: 70px; resize: vertical }
+.btn { height: 52px; border-radius: 12px; border: 0; font: 700 17px var(--font); padding: 0 18px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px }
+.btn.pri { background: var(--accent); color: #fff; width: 100% }
+.btn.sec { background: var(--chip); color: var(--fg) }
+.btn.ok { background: var(--ok); color: #fff; width: 100% }
+.btn:disabled { opacity: .4 }
+.dich { font-size: 15px; background: var(--bg); border-radius: 10px; padding: 10px 12px; margin: 0 0 10px }
+.dich ol { margin: 6px 0 0; padding-left: 22px }
+.firma { position: relative; background: #fff; border: 2px dashed #b9c0cc; border-radius: 12px; height: 220px; touch-action: none; overflow: hidden }
+.firma canvas { width: 100%; height: 100%; display: block; touch-action: none }
+.firma span { position: absolute; left: 14px; bottom: 34px; right: 14px; border-top: 1px solid #b9c0cc; pointer-events: none }
+.firma i { position: absolute; left: 14px; bottom: 10px; color: #8a93a5; font-size: 13px; font-style: normal; pointer-events: none }
+.fine { text-align: center }
+.fine .grande { font-size: 44px }
+.fine .btn { width: 100%; margin: 6px 0 }
+.vuoto { text-align: center; color: var(--muted); padding: 20px 10px }
+footer { text-align: center; color: var(--muted); font-size: 13px; margin-top: 16px }
+</style>
+</head>
+<body>
+<header>
+  <h1>Ricevuta lavori<small id="sotto">Firma del cliente sul telefono</small></h1>
+  <a id="indietro" href="#">‹ Indietro</a>
+</header>
+<main>
+  <div id="msg"></div>
+  <div id="pagina"></div>
+  <footer id="piede"></footer>
+</main>
+<script src="jspdf.umd.min.js"></script>
+<script>
+const SUPA_URL = "https://miyheufkwfdrlzgqglyk.supabase.co";
+const SUPA_KEY = "sb_publishable_VcQ-zNBNcgl5rQf_MIiP3Q_hOiowtfD";  // chiave PUBBLICA (publishable)
+const P = ["Marco", "Eric", "Massimiliano", "Vincenzo", "Alessandro"];
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const leggi = (k, def) => { try { const v = localStorage.getItem(k); return v === null ? def : JSON.parse(v); } catch (e) { return def; } };
+const scrivi = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
+const nuovoId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
+const due = n => String(n).padStart(2, "0");
+const dataIt = d => due(d.getDate()) + "/" + due(d.getMonth() + 1) + "/" + d.getFullYear();
+const oraIt = d => due(d.getHours()) + ":" + due(d.getMinutes());
+
+// Chi usa la pagina: link dell'operaio (#o=) o della bacheca (#k=); senza link, quello già salvato nel telefono
+const h = new URLSearchParams(location.hash.slice(1));
+let K = h.get("k") || "", O = h.get("o") || "";
+if (K) scrivi("cantieri-k", K);
+if (O) scrivi("cantieri-o", O);
+if (!K && !O) { K = leggi("cantieri-k", ""); if (!K) O = leggi("cantieri-o", ""); }
+if (K) O = "";
+$("indietro").href = K ? "bacheca.html#k=" + encodeURIComponent(K) : O ? "operaio.html#o=" + encodeURIComponent(O) : "index.html";
+
+async function rpc(nome, corpo) {
+  const r = await fetch(SUPA_URL + "/rest/v1/rpc/" + nome, {method: "POST",
+    headers: {apikey: SUPA_KEY, "Content-Type": "application/json"}, body: JSON.stringify(corpo)});
+  if (!r.ok) { const e = new Error(r.status + " " + await r.text()); e.stato = r.status; throw e; }
+  const t = await r.text(); return t ? JSON.parse(t) : null;
+}
+function msg(testo, tipo) { $("msg").innerHTML = testo ? `<div class="avviso ${tipo || ""}">${testo}</div>` : ""; }
+
+// ---------- stato ----------
+let voci = leggi("ricevuta-dati-" + (K ? "k" : "o"), []);   // ultima copia: si lavora anche senza rete
+let nomeOperaio = leggi("ricevuta-operaio", "");
+const st = {ca: null, pr: null, scelte: new Set(), extra: [], cliente: "", note: "", chi: leggi("cantieri-chi", "") || "", firmata: false};
+let fatta = null;   // ricevuta appena creata
+
+async function carica() {
+  if (!K && !O) { msg("Manca il codice: apri questa pagina dal link della bacheca o dal tuo link personale.", "err"); return; }
+  try {
+    if (K) voci = (await rpc("cantieri_elenco", {k: K})).filter(x => (Number(x.s) || 0) < 3);
+    else { const d = await rpc("operaio_elenco", {o: O}); nomeOperaio = d.nome; voci = d.righe.filter(x => (Number(x.s) || 0) < 3); scrivi("ricevuta-operaio", nomeOperaio); }
+    scrivi("ricevuta-dati-" + (K ? "k" : "o"), voci);
+  } catch (e) {
+    msg(e.stato === 400 || /codice/.test(e.message) ? "Codice non valido: chiedi un link nuovo." : "Senza rete: uso l'ultima copia salvata nel telefono.", e.stato ? "err" : "");
+  }
+  if (!fatta) disegna();
+}
+
+// ---------- pagina ----------
+const cantieri = () => { const c = {}; voci.forEach(x => { c[x.ca || ""] = (c[x.ca || ""] || 0) + 1; }); return Object.entries(c).sort((a, b) => a[0].localeCompare(b[0])); };
+const appartamenti = ca => { const c = {}; voci.filter(x => (x.ca || "") === ca).forEach(x => { c[x.pr || ""] = (c[x.pr || ""] || 0) + 1; }); return Object.entries(c).sort((a, b) => a[0].localeCompare(b[0])); };
+const delPosto = () => voci.filter(x => (x.ca || "") === st.ca && (x.pr || "") === st.pr);
+const elencoScelte = () => delPosto().filter(x => st.scelte.has(x.id)).map(x => ({id: x.id, t: String(x.t || ""), ex: x.ex || ""}))
+  .concat(st.extra.filter(t => t.trim()).map(t => ({id: null, t: t.trim(), ex: ""})));
+const pronta = () => elencoScelte().length && st.cliente.trim().length >= 3 && st.firmata && (O || st.chi);
+
+function disegna() {
+  if (fatta) return disegnaFine();
+  $("sotto").textContent = O ? (nomeOperaio ? "Lavori di " + nomeOperaio : "I miei lavori") : "Firma del cliente sul telefono";
+  const cc = cantieri();
+  if (st.ca === null && cc.length === 1) st.ca = cc[0][0];
+  const aa = st.ca !== null ? appartamenti(st.ca) : [];
+  if (st.ca !== null && st.pr === null && aa.length === 1) st.pr = aa[0][0];
+  const posto = st.ca !== null && st.pr !== null;
+  let html = `<section class="passo"><h2><b>1</b>Dove sei</h2>`;
+  html += cc.length ? `<div class="chips">${cc.map(([c, n]) => `<button type="button" data-ca="${esc(c)}" class="${c === st.ca ? "on" : ""}">${esc(c || "Senza cantiere")}<small>${n}</small></button>`).join("")}</div>`
+    : `<div class="vuoto">Nessuna cosa aperta da mettere in ricevuta.</div>`;
+  if (st.ca !== null) html += `<div class="sotto">Appartamento / proprietario</div><div class="chips">${aa.map(([p, n]) => `<button type="button" data-pr="${esc(p)}" class="${p === st.pr ? "on" : ""}">${esc(p || "Parti comuni / non indicato")}<small>${n}</small></button>`).join("")}</div>`;
+  html += `</section>`;
+
+  html += `<section class="passo${posto ? "" : " spento"}"><h2><b>2</b>Lavori fatti</h2>`;
+  if (posto) {
+    html += delPosto().map(x => `<div class="voce${st.scelte.has(x.id) ? " on" : ""}" data-v="${esc(x.id)}"><span class="sp">${st.scelte.has(x.id) ? "✓" : ""}</span>
+      <div class="tx"><div>${esc(x.t)}</div>${x.ex || x.nt ? `<small>${esc([x.ex ? "Esegue: " + x.ex : "", x.nt].filter(Boolean).join(" · "))}</small>` : ""}</div></div>`).join("");
+    html += st.extra.map((t, i) => `<div class="riga"><input type="text" data-extra="${i}" value="${esc(t)}" placeholder="Altro lavoro fatto (non in elenco)"><button type="button" class="btn sec" data-via="${i}" aria-label="Togli">✕</button></div>`).join("");
+    html += `<div class="riga"><button type="button" class="btn sec" id="tutte">Seleziona tutte</button><button type="button" class="btn sec" id="piu">+ Altro lavoro</button></div>`;
+  } else html += `<div class="sotto">Scegli prima cantiere e appartamento.</div>`;
+  html += `</section>`;
+
+  const n = elencoScelte().length;
+  html += `<section class="passo${n ? "" : " spento"}"><h2><b>3</b>Cliente</h2>
+    <label class="lb" for="cli">Nome e cognome di chi firma</label><input type="text" id="cli" autocomplete="name" value="${esc(st.cliente)}" placeholder="es. Mario Rossi">
+    ${O ? "" : `<label class="lb" for="chi">Chi fa firmare (Immobiltrade)</label><select id="chi"><option value="">Scegli…</option>${P.map(p => `<option${p === st.chi ? " selected" : ""}>${p}</option>`).join("")}</select>`}
+    <label class="lb" for="note">Note (facoltative)</label><textarea id="note" placeholder="es. il cliente chiede di ripassare per…">${esc(st.note)}</textarea></section>`;
+
+  const lista = elencoScelte();
+  html += `<section class="passo${n ? "" : " spento"}"><h2><b>4</b>Firma del cliente</h2>
+    <div class="dich" id="dich"></div>
+    <div class="firma" id="fbox"><canvas id="fc"></canvas><span></span><i>Firma qui col dito</i></div>
+    <div class="riga"><button type="button" class="btn sec" id="canc">Cancella firma</button></div>
+    <div style="margin-top:12px"><button type="button" class="btn pri" id="crea" disabled>Conferma e crea la ricevuta</button></div></section>`;
+  $("pagina").innerHTML = html;
+  aggiornaDich(); preparaFirma();
+
+  document.querySelectorAll("[data-ca]").forEach(b => b.onclick = () => { st.ca = b.dataset.ca; st.pr = null; st.scelte.clear(); st.extra = []; disegna(); });
+  document.querySelectorAll("[data-pr]").forEach(b => b.onclick = () => {
+    st.pr = b.dataset.pr; st.scelte.clear(); st.extra = []; disegna();
+  });
+  document.querySelectorAll("[data-v]").forEach(d => d.onclick = () => { const id = d.dataset.v; st.scelte.has(id) ? st.scelte.delete(id) : st.scelte.add(id); disegna(); });
+  document.querySelectorAll("[data-extra]").forEach(i => i.oninput = () => { st.extra[+i.dataset.extra] = i.value; aggiornaDich(); });
+  document.querySelectorAll("[data-via]").forEach(b => b.onclick = () => { st.extra.splice(+b.dataset.via, 1); disegna(); });
+  if ($("tutte")) $("tutte").onclick = () => { delPosto().forEach(x => st.scelte.add(x.id)); disegna(); };
+  if ($("piu")) $("piu").onclick = () => { st.extra.push(""); disegna(); const v = document.querySelectorAll("[data-extra]"); v[v.length - 1].focus(); };
+  $("cli").oninput = () => { st.cliente = $("cli").value; aggiornaDich(); };
+  $("note").oninput = () => { st.note = $("note").value; };
+  if ($("chi")) $("chi").onchange = () => { st.chi = $("chi").value; scrivi("cantieri-chi", st.chi); aggiornaDich(); };
+  $("canc").onclick = () => { pulisciFirma(); };
+  $("crea").onclick = crea;
+}
+
+function aggiornaDich() {
+  const lista = elencoScelte(), d = new Date();
+  if ($("dich")) $("dich").innerHTML = `Io sottoscritto/a <b>${esc(st.cliente.trim() || "…")}</b> dichiaro che in data ${dataIt(d)} presso
+    <b>${esc(st.ca || "")}${st.pr ? " – " + esc(st.pr) : ""}</b> sono stati eseguiti i seguenti lavori:
+    <ol>${lista.map(x => `<li>${esc(x.t)}</li>`).join("") || "<li>…</li>"}</ol>`;
+  if ($("crea")) $("crea").disabled = !pronta();
+}
+
+// ---------- firma col dito ----------
+let fctx = null, tratti = 0;
+function preparaFirma() {
+  const c = $("fc"); if (!c) return;
+  const r = c.getBoundingClientRect(), dpr = Math.max(2, window.devicePixelRatio || 1);
+  c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr);
+  fctx = c.getContext("2d"); fctx.scale(dpr, dpr);
+  fctx.lineWidth = 2.6; fctx.lineCap = "round"; fctx.lineJoin = "round"; fctx.strokeStyle = "#0d1b3d";
+  st.firmata = false; tratti = 0;
+  let giu = false, ux = 0, uy = 0;
+  const pos = e => { const b = c.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+  c.onpointerdown = e => { e.preventDefault(); c.setPointerCapture(e.pointerId); giu = true; [ux, uy] = pos(e); fctx.beginPath(); fctx.arc(ux, uy, 1.2, 0, 7); fctx.fillStyle = "#0d1b3d"; fctx.fill(); };
+  c.onpointermove = e => {
+    if (!giu) return; e.preventDefault();
+    const [x, y] = pos(e); fctx.beginPath(); fctx.moveTo(ux, uy); fctx.lineTo(x, y); fctx.stroke(); [ux, uy] = [x, y];
+  };
+  c.onpointerup = c.onpointercancel = () => { if (!giu) return; giu = false; tratti++; st.firmata = tratti > 0; aggiornaDich(); };
+}
+function pulisciFirma() { const c = $("fc"); fctx.clearRect(0, 0, c.width, c.height); st.firmata = false; tratti = 0; aggiornaDich(); }
+function immagineFirma() {   // ritaglia la parte firmata (meno peso nel PDF)
+  const c = $("fc"), w = c.width, hh = c.height, px = fctx.getImageData(0, 0, w, hh).data;
+  let x0 = w, y0 = hh, x1 = 0, y1 = 0;
+  for (let y = 0; y < hh; y += 2) for (let x = 0; x < w; x += 2) if (px[(y * w + x) * 4 + 3] > 20) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 <= x0) return null;
+  const m = 12; x0 = Math.max(0, x0 - m); y0 = Math.max(0, y0 - m); x1 = Math.min(w, x1 + m); y1 = Math.min(hh, y1 + m);
+  const out = document.createElement("canvas"); out.width = x1 - x0; out.height = y1 - y0;
+  const o = out.getContext("2d"); o.fillStyle = "#fff"; o.fillRect(0, 0, out.width, out.height); o.drawImage(c, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
+  return {url: out.toDataURL("image/jpeg", 0.85), w: out.width, h: out.height};
+}
+
+// ---------- PDF ----------
+async function logo() {
+  try { const b = await (await fetch("logo-immobiltrade.jpg")).blob();
+    return await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b); });
+  } catch (e) { return null; }
+}
+async function creaPdf(r, firma) {
+  const {jsPDF} = window.jspdf, doc = new jsPDF({unit: "mm", format: "a4", compress: true});
+  const L = 20, W = 170, quando = new Date(r.firmata_il);
+  const lg = await logo();
+  if (lg) doc.addImage(lg, "JPEG", L, 14, 44, 44 * 232 / 480); else { doc.setFont("helvetica", "bold"); doc.setFontSize(20); doc.text("IMMOBILTRADE", L, 26); }
+  doc.setFont("helvetica", "bold"); doc.setFontSize(15); doc.setTextColor(29, 43, 68);
+  doc.text("RICEVUTA DI LAVORI ESEGUITI", L + W, 22, {align: "right"});
+  doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(95, 106, 130);
+  doc.text("N. " + r.id.slice(0, 8).toUpperCase() + "  ·  " + dataIt(quando), L + W, 28, {align: "right"});
+  doc.setDrawColor(238, 133, 36); doc.setLineWidth(0.8); doc.line(L, 40, L + W, 40);
+  let y = 50;
+  const campo = (et, val) => { doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(95, 106, 130); doc.text(et, L, y);
+    doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.setTextColor(20, 20, 20); doc.text(val || "-", L + 48, y); y += 7; };
+  campo("Cantiere", r.ca || "-"); campo("Appartamento / proprietario", r.pr || "-"); campo("Cliente", r.cliente);
+  y += 4;
+  doc.setFont("helvetica", "normal"); doc.setFontSize(11.5); doc.setTextColor(20, 20, 20);
+  const testo = `Il/La sottoscritto/a ${r.cliente} dichiara che in data ${dataIt(quando)} presso l'immobile sopra indicato sono stati eseguiti i seguenti lavori:`;
+  doc.splitTextToSize(testo, W).forEach(l => { doc.text(l, L, y); y += 6; });
+  y += 2;
+  const nuovaPagina = need => { if (y + need > 275) { doc.addPage(); y = 22; } };
+  r.voci.forEach((v, i) => {
+    const righe = doc.splitTextToSize(v.t, W - 10);
+    nuovaPagina(righe.length * 6 + 2);
+    doc.setFont("helvetica", "bold"); doc.text((i + 1) + ".", L + 2, y);
+    doc.setFont("helvetica", "normal"); righe.forEach(l => { doc.text(l, L + 10, y); y += 6; }); y += 1.5;
+  });
+  if (r.note) {
+    y += 3; nuovaPagina(14);
+    doc.setFont("helvetica", "bold"); doc.text("Note", L, y); y += 6; doc.setFont("helvetica", "normal");
+    doc.splitTextToSize(r.note, W).forEach(l => { nuovaPagina(6); doc.text(l, L, y); y += 6; });
+  }
+  y += 4; nuovaPagina(14);
+  doc.setFontSize(10.5); doc.setTextColor(60, 66, 80);
+  if (r.eseguiti_da) { doc.text("Lavori eseguiti da: " + r.eseguiti_da, L, y); y += 5.5; }
+  doc.text("Per Immobiltrade: " + (r.preparata_da || "-"), L, y); y += 10;
+  // firma
+  const fw = 80, fh = firma ? Math.min(38, fw * firma.h / firma.w) : 30;
+  nuovaPagina(fh + 26);
+  doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(20, 20, 20); doc.text("Firma del cliente", L + W - fw, y);
+  y += 3;
+  if (firma) { const iw = Math.min(fw, fh * firma.w / firma.h), ih = iw * firma.h / firma.w; doc.addImage(firma.url, "JPEG", L + W - fw, y + fh - ih, iw, ih); }
+  y += fh + 2; doc.setDrawColor(150, 150, 150); doc.setLineWidth(0.3); doc.line(L + W - fw, y, L + W, y); y += 5;
+  doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.text(r.cliente, L + W - fw, y); y += 5;
+  doc.setTextColor(95, 106, 130); doc.setFontSize(8.5); doc.text("Firmato sul telefono il " + dataIt(quando) + " alle " + oraIt(quando), L + W - fw, y);
+  const tot = doc.getNumberOfPages();
+  for (let p = 1; p <= tot; p++) {
+    doc.setPage(p); doc.setFontSize(8); doc.setTextColor(140, 146, 160);
+    doc.text("Immobiltrade · Ricevuta n. " + r.id.slice(0, 8).toUpperCase(), L, 288);
+    doc.text("Pagina " + p + " di " + tot, L + W, 288, {align: "right"});
+  }
+  return doc;
+}
+const nomeFile = r => ("Ricevuta " + (r.ca || "") + (r.pr ? " " + r.pr : "") + " " + dataIt(new Date(r.firmata_il)).replace(/\//g, "-")).replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, " ").trim() + ".pdf";
+
+// ---------- invio (con coda se non c'è rete) ----------
+const coda = () => leggi("ricevute-coda", []);
+async function inviaCoda() {
+  let q = coda(), resto = [];
+  for (const it of q) {
+    try { await rpc("cantieri_ricevuta_salva", {k: it.k || "", o: it.o || "", r: it.r}); if (fatta && fatta.r.id === it.r.id) fatta.stato = "ok"; }
+    catch (e) { resto.push(it); if (fatta && fatta.r.id === it.r.id) fatta.stato = e.stato && e.stato < 500 ? "err:" + e.message : "attesa"; }
+  }
+  scrivi("ricevute-coda", resto);
+  if (fatta) disegnaFine();
+  return resto.length;
+}
+
+async function crea() {
+  if (!pronta()) return;
+  $("crea").disabled = true; $("crea").textContent = "Creo la ricevuta…";
+  try {
+    const lista = elencoScelte(), adesso = new Date(), firma = immagineFirma();
+    const esecutori = [...new Set(lista.map(x => (x.ex || "").trim()).filter(Boolean))];
+    const r = {id: nuovoId(), firmata_il: adesso.toISOString(), ca: st.ca || "", pr: st.pr || "", cliente: st.cliente.trim(),
+      preparata_da: O ? nomeOperaio : st.chi, note: st.note.trim(), voci: lista.map(x => ({id: x.id, t: x.t})),
+      eseguiti_da: O ? nomeOperaio : esecutori.join(", ")};
+    const doc = await creaPdf(r, firma);
+    const blob = doc.output("blob");
+    r.pdf = doc.output("datauristring").split(",")[1];
+    fatta = {r, blob, nome: nomeFile(r), stato: "invio"};
+    const q = coda(); q.push({k: K, o: O, r});
+    if (!scrivi("ricevute-coda", q)) fatta.stato = "attesa";   // memoria piena: si prova comunque subito
+    // le voci chiuse spariscono subito anche dall'elenco nel telefono
+    const ids = new Set(r.voci.map(v => v.id).filter(Boolean));
+    voci = voci.filter(x => !ids.has(x.id)); scrivi("ricevuta-dati-" + (K ? "k" : "o"), voci);
+    disegnaFine();
+    const rimaste = await inviaCoda();
+    if (rimaste && fatta.stato === "invio") { fatta.stato = "attesa"; disegnaFine(); }
+  } catch (e) {
+    msg("Non sono riuscito a creare la ricevuta: " + esc(e.message), "err");
+    $("crea").disabled = false; $("crea").textContent = "Conferma e crea la ricevuta";
+  }
+}
+
+function disegnaFine() {
+  const f = fatta, s = f.stato;
+  const stato = s === "ok" ? `<div class="avviso ok">✓ Salvata: le voci sono chiuse nella bacheca. La copia va sul NAS dall'ufficio.</div>`
+    : s === "invio" ? `<div class="avviso">Invio in corso…</div>`
+    : s.startsWith("err:") ? `<div class="avviso err">Il sistema non l'ha accettata: ${esc(s.slice(4))}</div>`
+    : `<div class="avviso">Senza rete: la ricevuta è salvata nel telefono e parte da sola appena c'è connessione (riapri questa pagina).</div>`;
+  msg("");
+  $("pagina").innerHTML = `<section class="passo fine"><div class="grande">✍️</div><h2 style="justify-content:center">Ricevuta firmata</h2>
+    <p>${esc(f.r.cliente)} · ${esc(f.r.ca)}${f.r.pr ? " – " + esc(f.r.pr) : ""} · ${f.r.voci.length} ${f.r.voci.length === 1 ? "lavoro" : "lavori"}</p>
+    ${stato}
+    <button type="button" class="btn ok" id="manda">Manda il PDF al cliente</button>
+    <button type="button" class="btn sec" id="apri" style="width:100%">Apri / scarica il PDF</button>
+    ${s !== "ok" ? `<button type="button" class="btn sec" id="riprova" style="width:100%">Riprova l'invio</button>` : ""}
+    <button type="button" class="btn sec" id="nuova" style="width:100%">Nuova ricevuta</button></section>`;
+  $("manda").onclick = async () => {
+    const file = new File([f.blob], f.nome, {type: "application/pdf"});
+    if (navigator.canShare && navigator.canShare({files: [file]})) {
+      try { await navigator.share({files: [file], title: f.nome}); } catch (e) {}
+    } else apri();
+  };
+  const apri = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(f.blob); a.download = f.nome; document.body.appendChild(a); a.click(); a.remove(); };
+  $("apri").onclick = apri;
+  if ($("riprova")) $("riprova").onclick = () => { f.stato = "invio"; disegnaFine(); inviaCoda(); };
+  $("nuova").onclick = () => { fatta = null; Object.assign(st, {pr: null, scelte: new Set(), extra: [], cliente: "", note: "", firmata: false}); disegna(); window.scrollTo(0, 0); };
+}
+
+const piede = () => { const n = coda().length; $("piede").textContent = n ? `${n} ricevut${n === 1 ? "a" : "e"} in attesa di invio` : ""; };
+window.addEventListener("online", () => inviaCoda().then(piede));
+let larghezza = innerWidth;
+window.addEventListener("resize", () => { if (innerWidth !== larghezza && !fatta && !st.firmata) { larghezza = innerWidth; preparaFirma(); } });
+disegna();
+inviaCoda().then(piede).then(carica);
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
