@@ -166,7 +166,7 @@ button.pri:hover{background:var(--blue-ink)}
 <div class="scroll"><div class="g" id="g"></div></div>
 <div id="state"></div>
 
-<div class="foot">Trascina un cartellino su una faccia o in una colonna, oppure cliccalo e poi clicca una faccia. Clicca un cartellino assegnato per mandarlo avanti. Le segnalazioni dal telefono arrivano da sole in «Da assegnare» (o già alla persona scelta).<br>
+<div class="foot">Trascina un cartellino su una faccia o in una colonna, oppure cliccalo e poi clicca una faccia. Per cambiare colonna a un cartellino assegnato, trascinalo. Le segnalazioni dal telefono arrivano da sole in «Da assegnare» (o già alla persona scelta).<br>
 Matita: modifica · Omino con +: dividi con un'altra persona (le copie avanzano insieme) · Omino con −: togli questa persona · Cestino: elimina.</div>
 
 <script>
@@ -257,7 +257,7 @@ function card(x,owner){
     d.ondragstart=e=>{drag={id:x.id,from:owner};d.classList.add('dragging');e.dataTransfer.setData('text/plain',x.id)};
     d.ondragend=()=>d.classList.remove('dragging');
     if(!x.ps.length){d.title='Trascinami su una faccia, oppure cliccami e poi clicca una faccia';d.onclick=()=>{sel=sel&&sel.id===x.id?null:{id:x.id,mode:'assign'};render()}}
-    else if(x.s<3){d.title='Clicca per andare avanti'+(others.length?' (avanza anche per '+others.join(', ')+')':'');d.onclick=()=>{x.s++;render();save(x)}}
+    else d.title='Trascinami in un\'altra colonna per spostarmi'+(others.length?' (si sposta anche per '+others.join(', ')+')':'');   // Eric 30/11: niente più clic che manda avanti, solo trascinare
   }
   if(x.ps.length>1){
     d.onmouseenter=()=>document.querySelectorAll('.cd[data-id="'+CSS.escape(x.id)+'"]').forEach(e=>e!==d&&e.classList.add('twin'));
