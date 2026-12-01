@@ -97,6 +97,12 @@ button.pri:hover{background:var(--blue-ink)}
 .cf .b{display:flex;gap:6px;margin-top:5px}
 .cf button{height:24px;font-size:11px;padding:0 8px;border-radius:4px}
 .cf .si{background:var(--red);border-color:var(--red);color:#fff}
+/* Eric 01/12: archivio delle chiuse da più di 7 giorni */
+.arch{margin-top:14px;background:var(--card,#fff);border:1px solid var(--line,#e3e7ee);border-radius:10px;padding:8px 12px}
+.arch summary{cursor:pointer;font-weight:600;color:var(--ink2,#3d4a5c)}
+.arch .ar{padding:6px 0;border-top:1px solid var(--line,#e3e7ee);font-size:13px}
+.arch .ar:first-child{border-top:0}
+.arch .ar small{color:var(--ink3,#6b7686)}
 .foot{font-size:12px;color:var(--ink3);margin-top:12px;line-height:1.7}
 .state{padding:24px;text-align:center;color:var(--ink2);background:var(--panel);border-radius:10px;margin-top:8px}
 .app{font-size:13px;color:var(--blue);text-decoration:none;border:1px solid var(--blue-line);border-radius:8px;padding:4px 10px;background:var(--blue-bg)}
@@ -165,6 +171,7 @@ button.pri:hover{background:var(--blue-ink)}
 
 <div class="scroll"><div class="g" id="g"></div></div>
 <div id="state"></div>
+<details class="arch" id="arch" hidden><summary id="archt"></summary><div id="archl"></div></details>
 
 <div class="foot">Trascina un cartellino su una faccia o in una colonna, oppure cliccalo e poi clicca una faccia. Per cambiare colonna a un cartellino assegnato, trascinalo. Le segnalazioni dal telefono arrivano da sole in «Da assegnare» (o già alla persona scelta).<br>
 Matita: modifica · Omino con +: dividi con un'altra persona (le copie avanzano insieme) · Omino con −: togli questa persona · Cestino: elimina.</div>
@@ -269,13 +276,19 @@ function move(x,from,to){if(!from){x.ps=[to];return}if(from===to)return;x.ps=x.p
 function drop(el,fn){
   el.ondragover=e=>{e.preventDefault();el.classList.add('over')};
   el.ondragleave=()=>el.classList.remove('over');
-  el.ondrop=e=>{e.preventDefault();el.classList.remove('over');if(!drag)return;const x=items.get(drag.id);const from=drag.from;drag=null;sel=null;if(!x)return;fn(x,from);render();save(x)};
+  el.ondrop=e=>{e.preventDefault();el.classList.remove('over');if(!drag)return;const x=items.get(drag.id);const from=drag.from;drag=null;sel=null;if(!x)return;const s0=x.s;fn(x,from);if(x.s!==s0)x.chiusa_il='';render();save(x)};
 }
 const byDate=(a,b)=>(a.d||'').localeCompare(b.d||'')||a.t.localeCompare(b.t);
 
 function render(){
   const now=new Date();$('today').textContent='Oggi '+now.toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'});
-  const all=[...items.values()];
+  // Eric 01/12: le chiuse da più di 7 giorni escono dalla bacheca e vanno nell'Archivio in fondo (non si cancellano)
+  const ARCH=7*864e5,vecchia=x=>x.s===3&&x.chiusa_il&&now-new Date(x.chiusa_il)>ARCH;
+  const arch=[...items.values()].filter(vecchia).sort((a,b)=>b.chiusa_il.localeCompare(a.chiusa_il));
+  const all=[...items.values()].filter(x=>!vecchia(x));
+  $('arch').hidden=!arch.length;
+  $('archt').textContent='Archivio: chiuse da più di 7 giorni ('+arch.length+')';
+  $('archl').innerHTML=arch.map(x=>'<div class="ar"><small>chiusa il '+fmt(x.chiusa_il.slice(0,10))+'</small> · <b>'+esc([x.ca,x.pr].filter(Boolean).join(' · ')||'Cantiere non indicato')+'</b> — '+esc(x.t)+(x.ps.length?' <small>· '+esc(x.ps.join(', '))+'</small>':'')+(x.ex?' <small>· esegue '+esc(x.ex)+'</small>':'')+'</div>').join('');
   const selX=sel&&items.get(sel.id);if(sel&&!selX)sel=null;
   $('hint').textContent=sel?(sel.mode==='add'?'Clicca la faccia della persona con cui dividerla':'Ora clicca la faccia di chi se ne occupa'):'';
   $('cx').hidden=!sel;
@@ -318,7 +331,7 @@ $('newForm').addEventListener('submit',e=>{e.preventDefault();
 ['et','ed2'].forEach(k=>$(k).addEventListener('input',()=>$('eerr').textContent=''));
 setInterval(()=>{if(!drag&&!delAsk)render()},10*60*1000);
 
-function dalServer(v){return{id:v.id,ca:v.ca||'',pr:v.pr||'',t:String(v.t||''),ps:Array.isArray(v.ps)?v.ps.filter(p=>P.includes(p)):[],s:Math.max(0,Math.min(3,Number(v.s)||0)),ex:v.ex||'',nt:v.nt||'',d:v.d||todayIso(),creata:v.creata||'',foto:Array.isArray(v.foto)?v.foto:[],fatto_da:v.fatto_da||'',fatto_il:v.fatto_il||'',du:v.du??null,ricevuta:v.ricevuta||'',ricevuta_il:v.ricevuta_il||''}}
+function dalServer(v){return{id:v.id,ca:v.ca||'',pr:v.pr||'',t:String(v.t||''),ps:Array.isArray(v.ps)?v.ps.filter(p=>P.includes(p)):[],s:Math.max(0,Math.min(3,Number(v.s)||0)),ex:v.ex||'',nt:v.nt||'',d:v.d||todayIso(),creata:v.creata||'',foto:Array.isArray(v.foto)?v.foto:[],fatto_da:v.fatto_da||'',fatto_il:v.fatto_il||'',du:v.du??null,chiusa_il:v.chiusa_il||'',ricevuta:v.ricevuta||'',ricevuta_il:v.ricevuta_il||''}}
 let tCarica=0,primaVolta=true;
 async function carica(){
   clearTimeout(tCarica);
