@@ -40,6 +40,8 @@ button:hover{background:var(--panel)}
 button.pri{background:var(--blue);border-color:var(--blue);color:#fff}
 button.pri:hover{background:var(--blue-ink)}
 .fl{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--ink2)}
+.fl .gar{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink);min-height:34px}
+.fl .gar input{width:18px;height:18px;margin:0}
 .form{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
 .form .grow{flex:1;min-width:220px}
 .msg{font-size:13px;color:var(--red-ink);min-height:18px;margin:4px 0}
@@ -141,6 +143,8 @@ button.pri:hover{background:var(--blue-ink)}
   <label class="fl grow">Problema<input id="t" placeholder="Porta camera da letto che batte"></label>
   <label class="fl">Chi esegue<input id="ex" placeholder="Sami decoratore" style="width:140px"></label>
   <label class="fl">Durata (ore)<input type="number" id="du" min="0.25" step="0.5" placeholder="es. 2" style="width:90px"></label>
+  <label class="fl">Costo stimato (€)<input id="co" inputmode="decimal" placeholder="es. 150" style="width:100px"></label>
+  <label class="fl">Garanzia<span class="gar"><input type="checkbox" id="ga"> In garanzia</span></label>
   <label class="fl">Entro il<input type="date" id="d" style="width:150px"></label>
   <button type="submit" class="pri" id="add">+ Nuova segnalazione</button>
 </form>
@@ -154,6 +158,8 @@ button.pri:hover{background:var(--blue-ink)}
     <label class="fl grow" style="flex:1;min-width:200px">Problema<input id="et"></label>
     <label class="fl">Chi esegue<input id="eex" style="width:140px"></label>
     <label class="fl">Durata (ore)<input type="number" id="edu" min="0.25" step="0.5" placeholder="es. 2" style="width:90px"></label>
+    <label class="fl">Costo stimato (€)<input id="eco" inputmode="decimal" placeholder="es. 150" style="width:100px"></label>
+    <label class="fl">Garanzia<span class="gar"><input type="checkbox" id="ega"> In garanzia</span></label>
     <label class="fl">Entro il<input type="date" id="ed2" style="width:150px"></label>
   </div>
   <label class="fl">Dettagli e note<textarea id="ent" placeholder="Es. chiamato Sami il 12/11, viene giovedì mattina. Serve vernice RAL 9010."></textarea></label>
@@ -228,11 +234,14 @@ function fail(e){
   if(e&&/codice/.test(e.message)){readOnly=true;setSave('err','Codice non valido');$('err').textContent='Il codice nel link non è valido: chiedi a Eric il link giusto.'}
   else{setSave('err','Non salvato');$('err').textContent='Modifica non salvata. Controlla la connessione e riprova.'}
 }
-const body=x=>({id:x.id,ca:x.ca||'',pr:x.pr||'',t:x.t,ps:x.ps.slice(),s:x.s,ex:x.ex||'',nt:x.nt||'',d:x.d,creata:x.creata||todayIso(),du:x.du==null||x.du===''?null:Number(x.du)});
+const body=x=>({id:x.id,ca:x.ca||'',pr:x.pr||'',t:x.t,ps:x.ps.slice(),s:x.s,ex:x.ex||'',nt:x.nt||'',d:x.d,creata:x.creata||todayIso(),du:x.du==null||x.du===''?null:Number(x.du),costo:x.costo==null||x.costo===''?null:Number(x.costo),gar:!!x.gar});
+// costo stimato (Eric 03/12): «1.200,50» / «150» → 1200.5 / 150; vuoto → null; non valido → NaN
+const euro=v=>{let t=String(v??'').replace(/[€\s]/g,'');if(!t)return null;if(t.includes(','))t=t.replace(/\./g,'').replace(',','.');else if(/^\d{1,3}(\.\d{3})+$/.test(t))t=t.replace(/\./g,'');const n=Number(t);return isFinite(n)&&n>=0?Math.round(n*100)/100:NaN};
+const eur=n=>{n=Number(n);const[i,d]=n.toFixed(2).split('.');return i.replace(/\B(?=(\d{3})+(?!\d))/g,'.')+(d==='00'?'':','+d)+' €'};
 function save(x){write(x.id,body(x))}
 
 function txt(x){const tag0=x.ca?'<span class="tg">'+esc(x.ca)+'</span>':'';if(x.pr)return tag0+'<span class="ow">'+esc(x.pr)+'</span><br>'+esc(x.t);const t=esc(x.t);const m=t.match(/^([A-ZÀ-Ú]{3,}(?:\s[A-Z0-9](?=\s[A-ZÀ-Ú]))?)\s+(.*)$/);const tag=x.ca?'<span class="tg">'+esc(x.ca)+'</span>':'';return tag+(m?'<span class="ow">'+m[1]+'</span><br>'+m[2]:'<br>'+t)}
-function extra(x){let s='';if(x.du)s+='<span class="ex">⏱ '+String(x.du).replace('.',',')+' ore</span>';if(x.ex)s+='<span class="ex">'+svg('i-tool')+' '+esc(x.ex)+'</span>';if(x.nt)s+='<span class="ex">'+svg('i-note')+' '+esc(x.nt)+'</span>';if(x.fatto_da&&x.s===2)s+='<span class="ex"><b>✓ Fatto da '+esc(x.fatto_da)+(x.fatto_il?' il '+fmt(x.fatto_il.slice(0,10)):'')+'</b></span>';if(x.ricevuta)s+='<span class="ex"><b>✍️ Firmata dal cliente'+(x.ricevuta_il?' il '+fmt(x.ricevuta_il.slice(0,10)):'')+'</b></span>';if(x.foto&&x.foto.length)s+='<span class="ft">'+x.foto.map(f=>'<a href="'+urlFoto(f.p)+'" target="_blank" rel="noopener" onclick="event.stopPropagation()"><img src="'+urlFoto(f.p)+'" alt="foto" loading="lazy"></a>').join('')+'</span>';return s}
+function extra(x){let s='';if(x.du)s+='<span class="ex">⏱ '+String(x.du).replace('.',',')+' ore</span>';if(x.costo!=null||x.gar)s+='<span class="ex">'+(x.costo!=null?'💶 '+eur(x.costo):'')+(x.costo!=null&&x.gar?' · ':'')+(x.gar?'<b>In garanzia</b>':'')+'</span>';if(x.ex)s+='<span class="ex">'+svg('i-tool')+' '+esc(x.ex)+'</span>';if(x.nt)s+='<span class="ex">'+svg('i-note')+' '+esc(x.nt)+'</span>';if(x.fatto_da&&x.s===2)s+='<span class="ex"><b>✓ Fatto da '+esc(x.fatto_da)+(x.fatto_il?' il '+fmt(x.fatto_il.slice(0,10)):'')+'</b></span>';if(x.ricevuta)s+='<span class="ex"><b>✍️ Firmata dal cliente'+(x.ricevuta_il?' il '+fmt(x.ricevuta_il.slice(0,10)):'')+'</b></span>';if(x.foto&&x.foto.length)s+='<span class="ft">'+x.foto.map(f=>'<a href="'+urlFoto(f.p)+'" target="_blank" rel="noopener" onclick="event.stopPropagation()"><img src="'+urlFoto(f.p)+'" alt="foto" loading="lazy"></a>').join('')+'</span>';return s}
 // foto mandate da chi esegue (pagina operaio.html, Eric 20/11/2026): bucket pubblico «cantieri»
 function urlFoto(p){return SUPA_URL+'/storage/v1/object/public/cantieri/'+String(p).split('/').map(encodeURIComponent).join('/')}
 function iconBtn(id,label,fn){const b=document.createElement('button');b.type='button';b.innerHTML=svg(id,'');b.title=label;b.setAttribute('aria-label',label);b.onclick=e=>{e.stopPropagation();fn()};return b}
@@ -312,11 +321,13 @@ function render(){
   });
 }
 
-function openEdit(id){const x=items.get(id);if(!x)return;edit=id;delAsk=null;$('eca').value=x.ca||'';$('epr').value=x.pr||'';$('et').value=x.t;$('eex').value=x.ex||'';$('ed2').value=x.d||'';$('edu').value=x.du??'';$('ent').value=x.nt||'';$('eerr').textContent='';$('ed').hidden=false;render();$('ed').scrollIntoView({behavior:'smooth',block:'start'});$('et').focus({preventScroll:true})}
+function openEdit(id){const x=items.get(id);if(!x)return;edit=id;delAsk=null;$('eca').value=x.ca||'';$('epr').value=x.pr||'';$('et').value=x.t;$('eex').value=x.ex||'';$('ed2').value=x.d||'';$('edu').value=x.du??'';$('eco').value=x.costo!=null?String(x.costo).replace('.',','):'';$('ega').checked=!!x.gar;$('ent').value=x.nt||'';$('eerr').textContent='';$('ed').hidden=false;render();$('ed').scrollIntoView({behavior:'smooth',block:'start'});$('et').focus({preventScroll:true})}
 function closeEdit(){edit=null;$('ed').hidden=true;render()}
 $('ed').addEventListener('submit',e=>{e.preventDefault();const x=edit&&items.get(edit);if(!x){closeEdit();return}
   if(!$('et').value.trim()){$('eerr').textContent='Scrivi cosa c\'è da fare';return}
   if(!$('ed2').value){$('eerr').textContent='Scegli una scadenza';return}
+  if(Number.isNaN(euro($('eco').value))){$('eerr').textContent='Il costo stimato va scritto in numeri, es. 150 o 1.200,50';return}
+  x.costo=euro($('eco').value);x.gar=$('ega').checked;
   x.ca=$('eca').value.trim().toUpperCase();x.pr=$('epr').value.trim().toUpperCase();x.t=$('et').value.trim();x.ex=$('eex').value.trim();x.d=$('ed2').value;x.nt=$('ent').value.trim();x.du=$('edu').value?Number($('edu').value):null;
   closeEdit();save(x)});
 $('ecx').onclick=closeEdit;
@@ -325,13 +336,14 @@ $('newForm').addEventListener('submit',e=>{e.preventDefault();
   if(!$('t').value.trim()){$('err').textContent='Scrivi prima cosa c\'è da fare';return}
   if(!$('d').value){$('err').textContent='Scegli una scadenza';return}
   if(readOnly){$('err').textContent='Apri la bacheca dal link con il codice per aggiungere segnalazioni.';return}
-  const x={id:(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2)),ca:$('ca').value.trim().toUpperCase(),pr:$('pr').value.trim().toUpperCase(),t:$('t').value.trim(),ps:[],s:0,ex:$('ex').value.trim(),nt:'',d:$('d').value,creata:todayIso(),du:$('du').value?Number($('du').value):null};
-  items.set(x.id,x);$('t').value='';$('pr').value='';$('ex').value='';$('du').value='';render();save(x)});
+  if(Number.isNaN(euro($('co').value))){$('err').textContent='Il costo stimato va scritto in numeri, es. 150 o 1.200,50';return}
+  const x={id:(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2)),ca:$('ca').value.trim().toUpperCase(),pr:$('pr').value.trim().toUpperCase(),t:$('t').value.trim(),ps:[],s:0,ex:$('ex').value.trim(),nt:'',d:$('d').value,creata:todayIso(),du:$('du').value?Number($('du').value):null,costo:euro($('co').value),gar:$('ga').checked};
+  items.set(x.id,x);$('t').value='';$('pr').value='';$('ex').value='';$('du').value='';$('co').value='';$('ga').checked=false;render();save(x)});
 ['t','d'].forEach(k=>$(k).addEventListener('input',()=>$('err').textContent=''));
 ['et','ed2'].forEach(k=>$(k).addEventListener('input',()=>$('eerr').textContent=''));
 setInterval(()=>{if(!drag&&!delAsk)render()},10*60*1000);
 
-function dalServer(v){return{id:v.id,ca:v.ca||'',pr:v.pr||'',t:String(v.t||''),ps:Array.isArray(v.ps)?v.ps.filter(p=>P.includes(p)):[],s:Math.max(0,Math.min(3,Number(v.s)||0)),ex:v.ex||'',nt:v.nt||'',d:v.d||todayIso(),creata:v.creata||'',foto:Array.isArray(v.foto)?v.foto:[],fatto_da:v.fatto_da||'',fatto_il:v.fatto_il||'',du:v.du??null,chiusa_il:v.chiusa_il||'',ricevuta:v.ricevuta||'',ricevuta_il:v.ricevuta_il||''}}
+function dalServer(v){return{id:v.id,ca:v.ca||'',pr:v.pr||'',t:String(v.t||''),ps:Array.isArray(v.ps)?v.ps.filter(p=>P.includes(p)):[],s:Math.max(0,Math.min(3,Number(v.s)||0)),ex:v.ex||'',nt:v.nt||'',d:v.d||todayIso(),creata:v.creata||'',foto:Array.isArray(v.foto)?v.foto:[],fatto_da:v.fatto_da||'',fatto_il:v.fatto_il||'',du:v.du??null,chiusa_il:v.chiusa_il||'',ricevuta:v.ricevuta||'',ricevuta_il:v.ricevuta_il||'',costo:v.costo==null||v.costo===''?null:Number(v.costo),gar:!!v.gar}}
 let tCarica=0,primaVolta=true;
 async function carica(){
   clearTimeout(tCarica);

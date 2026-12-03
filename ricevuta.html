@@ -62,6 +62,18 @@ main { padding: 12px 16px; max-width: 640px; margin: 0 auto }
 .voce .tx small { color: var(--muted); font-size: 14px; display: block; margin-top: 2px }
 .voce .via { background: none; border: 0; color: var(--muted); font-size: 22px; padding: 0 4px }
 .riga { display: flex; gap: 8px; margin-top: 6px }
+/* Eric 03/12 (per Massimiliano): costo stimato e garanzia di ogni lavoro */
+.costo { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: -4px 0 10px 40px }
+.costo input[type=text] { width: 130px; padding: 9px 10px; font-size: 16px }
+.costo .gar { display: inline-flex; align-items: center; gap: 8px; border: 2px solid var(--line); background: var(--chip); border-radius: 999px;
+  padding: 7px 12px; font-size: 15px; font-weight: 600; min-height: 42px; cursor: pointer }
+.costo .gar input { width: 20px; height: 20px; margin: 0; accent-color: var(--ok) }
+.costo .gar.on { border-color: var(--ok); background: var(--ok-bg); color: var(--ok) }
+.extra { border: 1px dashed var(--line); border-radius: 12px; padding: 10px; margin: 0 0 8px }
+.extra .costo { margin: 8px 0 0 }
+.dich h4 { margin: 10px 0 2px; font-size: 14px; text-transform: uppercase; letter-spacing: .03em; color: var(--muted) }
+.dich li span { float: right; font-weight: 600 }
+.dich .tot { display: flex; justify-content: space-between; border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; font-weight: 700 }
 .riga input { flex: 1 }
 label.lb { display: block; font-size: 14px; color: var(--muted); margin: 10px 0 4px }
 input[type=text], textarea, select { width: 100%; font: 17px var(--font); padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line);
@@ -109,6 +121,12 @@ const nuovoId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toSt
 const due = n => String(n).padStart(2, "0");
 const dataIt = d => due(d.getDate()) + "/" + due(d.getMonth() + 1) + "/" + d.getFullYear();
 const oraIt = d => due(d.getHours()) + ":" + due(d.getMinutes());
+// costo stimato (Eric 03/12): «1.200,50» / «150» → 1200.5 / 150; vuoto → null; non valido → NaN
+const euro = v => { let t = String(v ?? "").replace(/[€\s]/g, ""); if (!t) return null;
+  if (t.includes(",")) t = t.replace(/\./g, "").replace(",", "."); else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "");
+  const n = Number(t); return isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : NaN; };
+const eur = n => { const [i, d] = Math.abs(n).toFixed(2).split("."); return (n < 0 ? "-" : "") + i.replace(/\B(?=(\d{3})+(?!\d))/g, ".") + "," + d + " €"; };
+const comeTesto = n => n == null || n === "" ? "" : String(Number(n)).replace(".", ",");
 
 // Chi usa la pagina: link dell'operaio (#o=) o della bacheca (#k=); senza link, quello già salvato nel telefono
 const h = new URLSearchParams(location.hash.slice(1));
@@ -130,7 +148,8 @@ function msg(testo, tipo) { $("msg").innerHTML = testo ? `<div class="avviso ${t
 // ---------- stato ----------
 let voci = leggi("ricevuta-dati-" + (K ? "k" : "o"), []);   // ultima copia: si lavora anche senza rete
 let nomeOperaio = leggi("ricevuta-operaio", "");
-const st = {ca: null, pr: null, scelte: new Set(), extra: [], cliente: "", note: "", chi: leggi("cantieri-chi", "") || "", firmata: false};
+// extra = lavori non in elenco [{t, costo, gar}]; cg = costo e garanzia scritti qui per le voci dell'elenco {id: {costo, gar}}
+const st = {ca: null, pr: null, scelte: new Set(), extra: [], cg: {}, cliente: "", note: "", chi: leggi("cantieri-chi", "") || "", firmata: false};
 let fatta = null;   // ricevuta appena creata
 
 async function carica() {
@@ -149,9 +168,21 @@ async function carica() {
 const cantieri = () => { const c = {}; voci.forEach(x => { c[x.ca || ""] = (c[x.ca || ""] || 0) + 1; }); return Object.entries(c).sort((a, b) => a[0].localeCompare(b[0])); };
 const appartamenti = ca => { const c = {}; voci.filter(x => (x.ca || "") === ca).forEach(x => { c[x.pr || ""] = (c[x.pr || ""] || 0) + 1; }); return Object.entries(c).sort((a, b) => a[0].localeCompare(b[0])); };
 const delPosto = () => voci.filter(x => (x.ca || "") === st.ca && (x.pr || "") === st.pr);
-const elencoScelte = () => delPosto().filter(x => st.scelte.has(x.id)).map(x => ({id: x.id, t: String(x.t || ""), ex: x.ex || ""}))
-  .concat(st.extra.filter(t => t.trim()).map(t => ({id: null, t: t.trim(), ex: ""})));
-const pronta = () => elencoScelte().length && st.cliente.trim().length >= 3 && st.firmata && (O || st.chi);
+const cgDi = x => st.cg[x.id] || (st.cg[x.id] = {costo: comeTesto(x.costo), gar: !!x.gar});
+const elencoScelte = () => delPosto().filter(x => st.scelte.has(x.id)).map(x => ({id: x.id, t: String(x.t || ""), ex: x.ex || "", costo: euro(cgDi(x).costo), gar: cgDi(x).gar}))
+  .concat(st.extra.filter(e => e.t.trim()).map(e => ({id: null, t: e.t.trim(), ex: "", costo: euro(e.costo), gar: !!e.gar})));
+const costiOk = () => elencoScelte().every(x => !Number.isNaN(x.costo));
+const pronta = () => elencoScelte().length && costiOk() && st.cliente.trim().length >= 3 && st.firmata && (O || st.chi);
+// i lavori divisi in garanzia / fuori garanzia, con i totali dei costi stimati
+function gruppi(lista) {
+  const g = [{nome: "Lavori in garanzia", gar: true}, {nome: "Lavori fuori garanzia", gar: false}].map(x => {
+    const voci = lista.filter(v => !!v.gar === x.gar);
+    return {...x, voci, tot: voci.reduce((a, v) => a + (v.costo > 0 ? v.costo : 0), 0)};
+  }).filter(x => x.voci.length);
+  return {g, costi: lista.some(v => v.costo != null && !Number.isNaN(v.costo)), tot: g.reduce((a, x) => a + x.tot, 0)};
+}
+const rigaCosto = (attr, costo, gar) => `<div class="costo"><input type="text" inputmode="decimal" ${attr}="c" value="${esc(costo)}" placeholder="Costo stimato" aria-label="Costo stimato in euro"> €
+  <label class="gar${gar ? " on" : ""}"><input type="checkbox" ${attr}="g"${gar ? " checked" : ""}> In garanzia</label></div>`;
 
 function disegna() {
   if (fatta) return disegnaFine();
@@ -170,8 +201,10 @@ function disegna() {
   html += `<section class="passo${posto ? "" : " spento"}"><h2><b>2</b>Lavori fatti</h2>`;
   if (posto) {
     html += delPosto().map(x => `<div class="voce${st.scelte.has(x.id) ? " on" : ""}" data-v="${esc(x.id)}"><span class="sp">${st.scelte.has(x.id) ? "✓" : ""}</span>
-      <div class="tx"><div>${esc(x.t)}</div>${x.ex || x.nt ? `<small>${esc([x.ex ? "Esegue: " + x.ex : "", x.nt].filter(Boolean).join(" · "))}</small>` : ""}</div></div>`).join("");
-    html += st.extra.map((t, i) => `<div class="riga"><input type="text" data-extra="${i}" value="${esc(t)}" placeholder="Altro lavoro fatto (non in elenco)"><button type="button" class="btn sec" data-via="${i}" aria-label="Togli">✕</button></div>`).join("");
+      <div class="tx"><div>${esc(x.t)}</div>${x.ex || x.nt ? `<small>${esc([x.ex ? "Esegue: " + x.ex : "", x.nt].filter(Boolean).join(" · "))}</small>` : ""}</div></div>`
+      + (st.scelte.has(x.id) ? rigaCosto(`data-cv="${esc(x.id)}" data-k`, cgDi(x).costo, cgDi(x).gar) : "")).join("");
+    html += st.extra.map((e, i) => `<div class="extra"><div class="riga" style="margin:0"><input type="text" data-extra="${i}" value="${esc(e.t)}" placeholder="Altro lavoro fatto (non in elenco)"><button type="button" class="btn sec" data-via="${i}" aria-label="Togli">✕</button></div>
+      ${rigaCosto(`data-ce="${i}" data-k`, e.costo, e.gar)}</div>`).join("");
     html += `<div class="riga"><button type="button" class="btn sec" id="tutte">Seleziona tutte</button><button type="button" class="btn sec" id="piu">+ Altro lavoro</button></div>`;
   } else html += `<div class="sotto">Scegli prima cantiere e appartamento.</div>`;
   html += `</section>`;
@@ -196,10 +229,15 @@ function disegna() {
     st.pr = b.dataset.pr; st.scelte.clear(); st.extra = []; disegna();
   });
   document.querySelectorAll("[data-v]").forEach(d => d.onclick = () => { const id = d.dataset.v; st.scelte.has(id) ? st.scelte.delete(id) : st.scelte.add(id); disegna(); });
-  document.querySelectorAll("[data-extra]").forEach(i => i.oninput = () => { st.extra[+i.dataset.extra] = i.value; aggiornaDich(); });
+  document.querySelectorAll("[data-extra]").forEach(i => i.oninput = () => { st.extra[+i.dataset.extra].t = i.value; aggiornaDich(); });
+  document.querySelectorAll("[data-k]").forEach(el => {   // costo e garanzia (voce dell'elenco: data-cv, lavoro in più: data-ce)
+    const dove = el.dataset.cv !== undefined ? st.cg[el.dataset.cv] : st.extra[+el.dataset.ce];
+    if (el.dataset.k === "c") el.oninput = () => { dove.costo = el.value; el.style.borderColor = Number.isNaN(euro(el.value)) ? "var(--red)" : ""; aggiornaDich(); };
+    else el.onchange = () => { dove.gar = el.checked; el.parentNode.classList.toggle("on", el.checked); aggiornaDich(); };
+  });
   document.querySelectorAll("[data-via]").forEach(b => b.onclick = () => { st.extra.splice(+b.dataset.via, 1); disegna(); });
   if ($("tutte")) $("tutte").onclick = () => { delPosto().forEach(x => st.scelte.add(x.id)); disegna(); };
-  if ($("piu")) $("piu").onclick = () => { st.extra.push(""); disegna(); const v = document.querySelectorAll("[data-extra]"); v[v.length - 1].focus(); };
+  if ($("piu")) $("piu").onclick = () => { st.extra.push({t: "", costo: "", gar: false}); disegna(); const v = document.querySelectorAll("[data-extra]"); v[v.length - 1].focus(); };
   $("cli").oninput = () => { st.cliente = $("cli").value; aggiornaDich(); };
   $("note").oninput = () => { st.note = $("note").value; };
   if ($("chi")) $("chi").onchange = () => { st.chi = $("chi").value; scrivi("cantieri-chi", st.chi); aggiornaDich(); };
@@ -211,8 +249,15 @@ function aggiornaDich() {
   const lista = elencoScelte(), d = new Date();
   if ($("dich")) $("dich").innerHTML = `Io sottoscritto/a <b>${esc(st.cliente.trim() || "…")}</b> dichiaro che in data ${dataIt(d)} presso
     <b>${esc(st.ca || "")}${st.pr ? " – " + esc(st.pr) : ""}</b> sono stati eseguiti i seguenti lavori:
-    <ol>${lista.map(x => `<li>${esc(x.t)}</li>`).join("") || "<li>…</li>"}</ol>`;
+    ${riepilogoHtml(lista)}${costiOk() ? "" : `<div class="avviso err" style="margin:8px 0 0">Il costo stimato va scritto in numeri, es. 150 o 1.200,50</div>`}`;
   if ($("crea")) $("crea").disabled = !pronta();
+}
+
+function riepilogoHtml(lista) {
+  if (!lista.length) return "<ol><li>…</li></ol>";
+  const {g, costi, tot} = gruppi(lista), c = v => costi && v.costo != null && !Number.isNaN(v.costo) ? `<span>${eur(v.costo)}</span>` : "";
+  return g.map(x => `<h4>${x.nome}</h4><ol>${x.voci.map(v => `<li>${c(v)}${esc(v.t)}</li>`).join("")}</ol>${costi ? `<div class="tot"><span>Totale ${x.gar ? "in garanzia" : "fuori garanzia"}</span><span>${eur(x.tot)}</span></div>` : ""}`).join("")
+    + (costi && g.length > 1 ? `<div class="tot" style="font-size:16px"><span>TOTALE</span><span>${eur(tot)}</span></div>` : "");
 }
 
 // ---------- firma col dito ----------
@@ -271,12 +316,35 @@ async function creaPdf(r, firma) {
   doc.splitTextToSize(testo, W).forEach(l => { doc.text(l, L, y); y += 6; });
   y += 2;
   const nuovaPagina = need => { if (y + need > 275) { doc.addPage(); y = 22; } };
-  r.voci.forEach((v, i) => {
-    const righe = doc.splitTextToSize(v.t, W - 10);
-    nuovaPagina(righe.length * 6 + 2);
-    doc.setFont("helvetica", "bold"); doc.text((i + 1) + ".", L + 2, y);
-    doc.setFont("helvetica", "normal"); righe.forEach(l => { doc.text(l, L + 10, y); y += 6; }); y += 1.5;
+  // lavori divisi tra in garanzia e fuori garanzia, con il costo stimato a destra e i totali (Eric 03/12)
+  const {g, costi, tot: totale_} = gruppi(r.voci), CW = costi ? 34 : 0;
+  const totale = (et, val, forte) => {
+    nuovaPagina(9); doc.setDrawColor(forte ? 29 : 190, forte ? 43 : 196, forte ? 68 : 206); doc.setLineWidth(forte ? 0.6 : 0.3);
+    doc.line(L + (forte ? 0 : 10), y - 4, L + W, y - 4);
+    doc.setFont("helvetica", "bold"); doc.setFontSize(forte ? 12.5 : 11); doc.setTextColor(20, 20, 20);
+    doc.text(et, L + (forte ? 0 : 10), y); doc.text(eur(val), L + W, y, {align: "right"}); y += forte ? 8 : 7;
+    doc.setFontSize(11.5);
+  };
+  g.forEach(x => {
+    nuovaPagina(18); y += 2;
+    doc.setFillColor(x.gar ? 230 : 255, x.gar ? 244 : 241, x.gar ? 231 : 227); doc.rect(L, y - 5, W, 7.5, "F");
+    doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(x.gar ? 27 : 150, x.gar ? 94 : 75, x.gar ? 32 : 0);
+    doc.text(x.nome.toUpperCase(), L + 2, y);
+    if (costi) { doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.text("Costo stimato", L + W - 2, y, {align: "right"}); }
+    y += 8.5; doc.setFontSize(11.5); doc.setTextColor(20, 20, 20);
+    x.voci.forEach((v, i) => {
+      const righe = doc.splitTextToSize(v.t, W - 10 - CW);
+      nuovaPagina(righe.length * 6 + 2);
+      doc.setFont("helvetica", "bold"); doc.text((i + 1) + ".", L + 2, y);
+      if (costi) doc.text(v.costo != null ? eur(v.costo) : "-", L + W, y, {align: "right"});
+      doc.setFont("helvetica", "normal"); righe.forEach(l => { doc.text(l, L + 10, y); y += 6; }); y += 1.5;
+    });
+    if (costi) { y += 2; totale("Totale " + (x.gar ? "in garanzia" : "fuori garanzia"), x.tot); }
+    y += 2;
   });
+  if (costi && g.length > 1) { y += 2; totale("TOTALE", totale_, true); }
+  if (costi) { doc.setFont("helvetica", "italic"); doc.setFontSize(8.5); doc.setTextColor(95, 106, 130); nuovaPagina(6);
+    doc.text("Importi stimati.", L, y); y += 4; doc.setFont("helvetica", "normal"); doc.setFontSize(11.5); doc.setTextColor(20, 20, 20); }
   if (r.note) {
     y += 3; nuovaPagina(14);
     doc.setFont("helvetica", "bold"); doc.text("Note", L, y); y += 6; doc.setFont("helvetica", "normal");
@@ -326,7 +394,7 @@ async function crea() {
     const esecutori = [];   // «musta» e «Musta» una volta sola (maiuscola come la prima volta che compare)
     lista.forEach(x => { const e = (x.ex || "").trim(); if (e && !esecutori.some(y => y.toLowerCase() === e.toLowerCase())) esecutori.push(e); });
     const r = {id: nuovoId(), firmata_il: adesso.toISOString(), ca: st.ca || "", pr: st.pr || "", cliente: st.cliente.trim(),
-      preparata_da: O ? nomeOperaio : st.chi, note: st.note.trim(), voci: lista.map(x => ({id: x.id, t: x.t})),
+      preparata_da: O ? nomeOperaio : st.chi, note: st.note.trim(), voci: lista.map(x => ({id: x.id, t: x.t, costo: x.costo, gar: !!x.gar})),
       eseguiti_da: O ? nomeOperaio : esecutori.join(", ")};
     const doc = await creaPdf(r, firma);
     const blob = doc.output("blob");
@@ -369,7 +437,7 @@ function disegnaFine() {
   const apri = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(f.blob); a.download = f.nome; document.body.appendChild(a); a.click(); a.remove(); };
   $("apri").onclick = apri;
   if ($("riprova")) $("riprova").onclick = () => { f.stato = "invio"; disegnaFine(); inviaCoda(); };
-  $("nuova").onclick = () => { fatta = null; Object.assign(st, {pr: null, scelte: new Set(), extra: [], cliente: "", note: "", firmata: false}); disegna(); window.scrollTo(0, 0); };
+  $("nuova").onclick = () => { fatta = null; Object.assign(st, {pr: null, scelte: new Set(), extra: [], cg: {}, cliente: "", note: "", firmata: false}); disegna(); window.scrollTo(0, 0); };
 }
 
 const piede = () => { const n = coda().length; $("piede").textContent = n ? `${n} ricevut${n === 1 ? "a" : "e"} in attesa di invio` : ""; };

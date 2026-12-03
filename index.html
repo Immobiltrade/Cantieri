@@ -74,6 +74,14 @@ textarea { min-height: 96px; resize: vertical }
 .mini img { width: 100%; height: 100%; object-fit: cover; display: block }
 .mini button { position: absolute; top: 2px; right: 2px; width: 22px; height: 22px; border-radius: 50%; border: 0;
   background: rgba(0,0,0,.6); color: #fff; font-size: 13px; line-height: 22px; padding: 0 }
+/* Eric 03/12 (per Massimiliano): costo stimato della lavorazione e lavoro in garanzia sì/no */
+.prob-costo { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap }
+.prob-costo label { display: grid; gap: 6px; font-size: 13px; font-weight: 700; color: var(--muted) }
+.prob-costo input[type=text] { background: var(--card); padding: 10px 12px; font-size: 16px; width: 150px }
+.prob-costo .gar { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: var(--card);
+  border-radius: 999px; padding: 9px 14px; font-size: 15px; color: var(--fg); min-height: 44px; cursor: pointer; grid-auto-flow: column }
+.prob-costo .gar input { width: 20px; height: 20px; margin: 0; accent-color: #2e7d32 }
+.prob-costo .gar.on { border-color: #2e7d32; background: #e6f4e7; color: #1b5e20 }
 .piu { border: 2px dashed var(--line); background: none; border-radius: 12px; padding: 12px; font-size: 16px; font-weight: 700; color: var(--fg) }
 .da-firmare { background: var(--card); border: 2px solid #EE8524; border-radius: 14px; padding: 12px 14px; display: grid; gap: 10px }
 .da-firmare p { margin: 0; font-size: 15px }
@@ -285,7 +293,11 @@ $("chi").addEventListener("change", () => scrivi("cantieri-chi", $("chi").value)
 
 // ---------- più problemi per lo stesso appartamento (Eric 03/12, idea di Massimiliano), ognuno con le sue foto.
 // problemi = [{testo, foto: [{id, url, buf}]}]; le foto restano nel telefono (IndexedDB) finché non sono partite.
-let problemi = [{testo: "", ex: "", foto: []}];
+let problemi = [{testo: "", ex: "", costo: "", gar: false, foto: []}];
+// «1.200,50» / «150» / «150 €» → 1200.5 / 150; vuoto o non valido → null
+const euro = v => { let t = String(v ?? "").replace(/[€\s]/g, ""); if (!t) return null;
+  if (t.includes(",")) t = t.replace(/\./g, "").replace(",", "."); else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "");
+  const n = Number(t); return isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null; };
 function disegnaProblemi(fuoco) {
   const box = $("problemi"); box.innerHTML = "";
   problemi.forEach((p, i) => {
@@ -295,14 +307,19 @@ function disegnaProblemi(fuoco) {
       <div class="prob-ex"><span>Chi esegue</span><input type="text" data-ex="${i}" placeholder="facoltativo, es. Sami (decoratore)" autocomplete="off" autocapitalize="words">
         <div class="chips">${suggerimenti.esecutori.slice(0, 6).map(x => `<button type="button" class="chip" data-exc="${i}" aria-pressed="${(p.ex || "").trim() === x}">${x.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]))}</button>`).join("")}</div></div>
       <div class="prob-foto">${p.foto.map((f, j) => `<span class="mini"><img src="${f.url}" alt="foto"><button type="button" aria-label="Togli la foto" data-tf="${i}:${j}">✕</button></span>`).join("")}
-        <label>📷 Foto<input type="file" accept="image/*" multiple data-foto="${i}"></label></div>`;
+        <label>📷 Foto<input type="file" accept="image/*" multiple data-foto="${i}"></label></div>
+      <div class="prob-costo"><label>Costo stimato (€)<input type="text" inputmode="decimal" data-costo="${i}" placeholder="facoltativo, es. 150" autocomplete="off"></label>
+        <label class="gar${p.gar ? " on" : ""}"><input type="checkbox" data-gar="${i}"${p.gar ? " checked" : ""}> In garanzia</label></div>`;
     d.querySelector("textarea").value = p.testo;
     d.querySelector("[data-ex]").value = p.ex || "";
+    d.querySelector("[data-costo]").value = p.costo || "";
     box.appendChild(d);
   });
   box.querySelectorAll("textarea").forEach(t => t.oninput = () => { problemi[+t.dataset.i].testo = t.value; $("err").hidden = true; etichettaInvia(); });
   box.querySelectorAll("[data-ex]").forEach(t => t.oninput = () => { const i = +t.dataset.ex; problemi[i].ex = t.value;
     t.parentNode.querySelectorAll("[data-exc]").forEach(b => b.setAttribute("aria-pressed", b.textContent === t.value.trim() ? "true" : "false")); });
+  box.querySelectorAll("[data-costo]").forEach(t => t.oninput = () => { problemi[+t.dataset.costo].costo = t.value; });
+  box.querySelectorAll("[data-gar]").forEach(c => c.onchange = () => { problemi[+c.dataset.gar].gar = c.checked; c.parentNode.classList.toggle("on", c.checked); });
   box.querySelectorAll("[data-exc]").forEach(b => b.onclick = () => { const i = +b.dataset.exc;
     problemi[i].ex = (problemi[i].ex || "").trim() === b.textContent ? "" : b.textContent; disegnaProblemi(); });
   box.querySelectorAll("[data-via]").forEach(b => b.onclick = () => {
@@ -320,7 +337,7 @@ function disegnaProblemi(fuoco) {
   if (fuoco !== undefined) { const t = box.querySelector(`textarea[data-i="${fuoco}"]`); if (t) t.focus(); }
   etichettaInvia();
 }
-$("altro-problema").onclick = () => { problemi.push({testo: "", ex: "", foto: []}); disegnaProblemi(problemi.length - 1); };
+$("altro-problema").onclick = () => { problemi.push({testo: "", ex: "", costo: "", gar: false, foto: []}); disegnaProblemi(problemi.length - 1); };
 const pieni = () => problemi.filter(p => p.testo.trim());
 function etichettaInvia() { const n = pieni().length; $("invia").textContent = n > 1 ? `Invia ${n} segnalazioni` : "Invia segnalazione"; }
 
@@ -407,10 +424,12 @@ $("invia").onclick = async () => {
   if (!lista.length) { mostraErrore("Scrivi qual è il problema"); const t = $("problemi").querySelector("textarea"); if (t) t.focus(); return; }
   if (problemi.some(p => !p.testo.trim() && p.foto.length)) { mostraErrore("C'è una foto senza la descrizione del problema"); return; }
   if (!$("d").value) { mostraErrore("Scegli la scadenza"); return; }
+  if (lista.some(p => String(p.costo || "").trim() && euro(p.costo) === null)) { mostraErrore("Il costo stimato va scritto in numeri, es. 150 o 1.200,50"); return; }
   const pr = $("pr").value.trim().toUpperCase(), ps = st.ps.slice(), d = $("d").value;
   for (const p of lista.slice().reverse()) {   // al contrario: in cima all'elenco resta il primo problema
     const t = p.testo.trim();
-    const riga = {id: nuovoId(), ca, pr, t: t[0].toUpperCase() + t.slice(1), ps, s: 0, ex: (p.ex || "").trim(), nt: "", d, creata: iso(new Date()), autore: $("chi").value};
+    const riga = {id: nuovoId(), ca, pr, t: t[0].toUpperCase() + t.slice(1), ps, s: 0, ex: (p.ex || "").trim(), nt: "", d, creata: iso(new Date()), autore: $("chi").value,
+      costo: euro(p.costo), gar: !!p.gar};
     const foto = [];
     for (const f of p.foto) {
       try { await dbFoto("readwrite", s => s.put(f.buf, riga.id + "/" + f.id)); foto.push(f.id); }
@@ -423,7 +442,7 @@ $("invia").onclick = async () => {
   disegnaDaFirmare();
   coda = coda.filter((x, i) => x.stato !== "inviata" || (x.foto || []).length || i < 15);
   scrivi("cantieri-coda", coda);
-  problemi.forEach(p => p.foto.forEach(f => URL.revokeObjectURL(f.url))); problemi = [{testo: "", ex: "", foto: []}]; disegnaProblemi();
+  problemi.forEach(p => p.foto.forEach(f => URL.revokeObjectURL(f.url))); problemi = [{testo: "", ex: "", costo: "", gar: false, foto: []}]; disegnaProblemi();
   // pronta per la prossima: resta solo il cantiere (il proprietario si riprende con un tocco dai pulsanti)
   st.ca = ca; scrivi("cantieri-ultimo-ca", ca); $("ca").value = ""; $("pr").value = "";
   if (!suggerimenti.cantieri.includes(ca)) suggerimenti.cantieri.unshift(ca);
