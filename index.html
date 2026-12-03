@@ -62,6 +62,10 @@ textarea { min-height: 96px; resize: vertical }
 .prob-testa { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 700; color: var(--muted) }
 .prob-testa button { border: 0; background: none; color: var(--muted); font-size: 20px; padding: 0 4px; line-height: 1 }
 .prob textarea { min-height: 70px; background: var(--card) }
+.prob-ex { display: grid; gap: 6px }
+.prob-ex > span { font-size: 13px; font-weight: 700; color: var(--muted) }
+.prob-ex input { background: var(--card); padding: 10px 12px; font-size: 16px }
+.prob-ex .chip { min-height: 36px; padding: 6px 12px; font-size: 14px }
 .prob-foto { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
 .prob-foto label { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--chip);
   border-radius: 999px; padding: 9px 12px; font-size: 15px; font-weight: 600; min-height: 42px; cursor: pointer }
@@ -71,6 +75,20 @@ textarea { min-height: 96px; resize: vertical }
 .mini button { position: absolute; top: 2px; right: 2px; width: 22px; height: 22px; border-radius: 50%; border: 0;
   background: rgba(0,0,0,.6); color: #fff; font-size: 13px; line-height: 22px; padding: 0 }
 .piu { border: 2px dashed var(--line); background: none; border-radius: 12px; padding: 12px; font-size: 16px; font-weight: 700; color: var(--fg) }
+.da-firmare { background: var(--card); border: 2px solid #EE8524; border-radius: 14px; padding: 12px 14px; display: grid; gap: 10px }
+.da-firmare p { margin: 0; font-size: 15px }
+.btn-firma { border: 0; border-radius: 12px; padding: 14px; font-size: 17px; font-weight: 700; background: #EE8524; color: #fff; width: 100% }
+.btn-sec { border: 1px solid var(--line); border-radius: 12px; padding: 12px; font-size: 16px; font-weight: 600; background: var(--chip); color: var(--fg); width: 100% }
+.velo { position: fixed; inset: 0; z-index: 20; background: var(--bg); overflow-y: auto; -webkit-overflow-scrolling: touch }
+.foglio { max-width: 560px; margin: 0 auto; padding: calc(env(safe-area-inset-top, 0px) + 14px) 16px calc(env(safe-area-inset-bottom, 0px) + 24px); display: grid; gap: 12px }
+.foglio h2 { margin: 0; font-size: 20px }
+.dich { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 15px }
+.dich ol { margin: 6px 0 0; padding-left: 22px }
+.dich small { color: var(--muted) }
+.firma { position: relative; background: #fff; border: 2px dashed #b9c0cc; border-radius: 12px; height: 220px; touch-action: none; overflow: hidden }
+.firma canvas { width: 100%; height: 100%; display: block; touch-action: none }
+.firma span { position: absolute; left: 14px; bottom: 34px; right: 14px; border-top: 1px solid #b9c0cc; pointer-events: none }
+.firma i { position: absolute; left: 14px; bottom: 10px; color: #8a93a5; font-size: 13px; font-style: normal; pointer-events: none }
 .riga-data { display: flex; gap: 8px; flex-wrap: wrap; align-items: center }
 .riga-data input { flex: 1; min-width: 150px }
 .nota { font-size: 13px; color: var(--muted) }
@@ -125,6 +143,7 @@ textarea { min-height: 96px; resize: vertical }
 
 <main id="form-main" hidden>
   <a class="ricevuta" id="ricevuta-grande" href="ricevuta.html"><span>✍️</span><span>Ricevuta lavori fatti<small>da far firmare al cliente</small></span></a>
+  <div class="da-firmare" id="da-firmare" hidden></div>
   <div class="campo voce">
     <button type="button" class="mic" id="mic"><span class="pallino"></span><span id="mic-t">Registra a voce</span></button>
     <div class="legenda">
@@ -166,11 +185,6 @@ textarea { min-height: 96px; resize: vertical }
     <div class="chips" id="persone"></div>
   </div>
 
-  <div class="campo">
-    <label for="ex">Chi esegue <span class="facolt">facoltativo</span></label>
-    <input type="text" id="ex" placeholder="Es. Sami (decoratore)" autocomplete="off" autocapitalize="words" enterkeyhint="done">
-    <div class="chips" id="esecutori"></div>
-  </div>
 
   <div class="campo">
     <div class="titolo">Entro il</div>
@@ -192,6 +206,8 @@ textarea { min-height: 96px; resize: vertical }
   <button class="grande" id="invia" type="button">Invia segnalazione</button>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
+<!-- Eric 03/12: il cliente firma sul telefono l'elenco dei problemi appena segnalati (PDF con le foto) -->
+<div class="velo" id="velo" hidden><div class="foglio" id="foglio"></div></div>
 
 <script>
 // ---------- collegamento: database Supabase "immobiltrade", tabella cantieri_segnalazioni (supabase_cantieri.sql).
@@ -256,9 +272,6 @@ function disegna() {
   const ps = $("persone"); ps.innerHTML = "";
   PERSONE.forEach(x => ps.appendChild(chip(x, st.ps.includes(x), () => {
     st.ps = st.ps.includes(x) ? st.ps.filter(y => y !== x) : [...st.ps, x]; disegna(); }, "persona")));
-  const e = $("esecutori"); e.innerHTML = "";
-  suggerimenti.esecutori.slice(0, 10).forEach(x =>
-    e.appendChild(chip(x, $("ex").value.trim() === x, () => { $("ex").value = $("ex").value.trim() === x ? "" : x; disegna(); })));
   const g = $("giorni"); g.innerHTML = "";
   [7, 15, 30].forEach(n => g.appendChild(chip(n + " gg", st.gg === n, () => { st.gg = n; $("d").value = traGiorni(n); disegna(); })));
   disegnaInviate();
@@ -266,28 +279,33 @@ function disegna() {
 $("ca").addEventListener("input", disegna);
 $("pr").addEventListener("input", () => { const v = $("pr").value.trim().toUpperCase();
   document.querySelectorAll("#proprietari .chip").forEach(b => b.setAttribute("aria-pressed", b.textContent === v ? "true" : "false")); });
-$("ex").addEventListener("input", () => { const v = $("ex").value.trim();
-  document.querySelectorAll("#esecutori .chip").forEach(b => b.setAttribute("aria-pressed", b.textContent === v ? "true" : "false")); });
 $("d").addEventListener("input", () => { st.gg = 0; document.querySelectorAll("#giorni .chip").forEach(b => b.setAttribute("aria-pressed", "false")); });
 $("chi").value = leggi("cantieri-chi", "");
 $("chi").addEventListener("change", () => scrivi("cantieri-chi", $("chi").value));
 
 // ---------- più problemi per lo stesso appartamento (Eric 03/12, idea di Massimiliano), ognuno con le sue foto.
 // problemi = [{testo, foto: [{id, url, buf}]}]; le foto restano nel telefono (IndexedDB) finché non sono partite.
-let problemi = [{testo: "", foto: []}];
+let problemi = [{testo: "", ex: "", foto: []}];
 function disegnaProblemi(fuoco) {
   const box = $("problemi"); box.innerHTML = "";
   problemi.forEach((p, i) => {
     const d = document.createElement("div"); d.className = "prob";
     d.innerHTML = `<div class="prob-testa"><span>Problema ${i + 1}</span>${problemi.length > 1 ? `<button type="button" aria-label="Togli questo problema" data-via="${i}">✕</button>` : ""}</div>
       <textarea data-i="${i}" placeholder="${i ? "Es. sistemare la piastrella" : "Es. intonacare la parete"}" autocapitalize="sentences"></textarea>
+      <div class="prob-ex"><span>Chi esegue</span><input type="text" data-ex="${i}" placeholder="facoltativo, es. Sami (decoratore)" autocomplete="off" autocapitalize="words">
+        <div class="chips">${suggerimenti.esecutori.slice(0, 6).map(x => `<button type="button" class="chip" data-exc="${i}" aria-pressed="${(p.ex || "").trim() === x}">${x.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]))}</button>`).join("")}</div></div>
       <div class="prob-foto">${p.foto.map((f, j) => `<span class="mini"><img src="${f.url}" alt="foto"><button type="button" aria-label="Togli la foto" data-tf="${i}:${j}">✕</button></span>`).join("")}
         <label>📷 Foto<input type="file" accept="image/*" capture="environment" data-foto="${i}"></label>
         <label>🖼️ Galleria<input type="file" accept="image/*" multiple data-foto="${i}"></label></div>`;
     d.querySelector("textarea").value = p.testo;
+    d.querySelector("[data-ex]").value = p.ex || "";
     box.appendChild(d);
   });
   box.querySelectorAll("textarea").forEach(t => t.oninput = () => { problemi[+t.dataset.i].testo = t.value; $("err").hidden = true; etichettaInvia(); });
+  box.querySelectorAll("[data-ex]").forEach(t => t.oninput = () => { const i = +t.dataset.ex; problemi[i].ex = t.value;
+    t.parentNode.querySelectorAll("[data-exc]").forEach(b => b.setAttribute("aria-pressed", b.textContent === t.value.trim() ? "true" : "false")); });
+  box.querySelectorAll("[data-exc]").forEach(b => b.onclick = () => { const i = +b.dataset.exc;
+    problemi[i].ex = (problemi[i].ex || "").trim() === b.textContent ? "" : b.textContent; disegnaProblemi(); });
   box.querySelectorAll("[data-via]").forEach(b => b.onclick = () => {
     const p = problemi.splice(+b.dataset.via, 1)[0]; p.foto.forEach(f => URL.revokeObjectURL(f.url)); disegnaProblemi(); });
   box.querySelectorAll("[data-tf]").forEach(b => b.onclick = () => {
@@ -303,7 +321,7 @@ function disegnaProblemi(fuoco) {
   if (fuoco !== undefined) { const t = box.querySelector(`textarea[data-i="${fuoco}"]`); if (t) t.focus(); }
   etichettaInvia();
 }
-$("altro-problema").onclick = () => { problemi.push({testo: "", foto: []}); disegnaProblemi(problemi.length - 1); };
+$("altro-problema").onclick = () => { problemi.push({testo: "", ex: "", foto: []}); disegnaProblemi(problemi.length - 1); };
 const pieni = () => problemi.filter(p => p.testo.trim());
 function etichettaInvia() { const n = pieni().length; $("invia").textContent = n > 1 ? `Invia ${n} segnalazioni` : "Invia segnalazione"; }
 
@@ -340,6 +358,7 @@ async function aggiornaSuggerimenti() {
     scrivi("cantieri-sugg", suggerimenti);
     if (!st.ca) st.ca = suggerimenti.cantieri[0];
     disegna();
+    if (!$("problemi").contains(document.activeElement)) disegnaProblemi();   // nomi di chi esegue aggiornati
   } catch (e) {
     if (e.stato === 400 && /codice/.test(e.message)) mostraErrore("Il codice nel link non è valido: chiedi a Eric il link giusto.");
   }
@@ -389,10 +408,10 @@ $("invia").onclick = async () => {
   if (!lista.length) { mostraErrore("Scrivi qual è il problema"); const t = $("problemi").querySelector("textarea"); if (t) t.focus(); return; }
   if (problemi.some(p => !p.testo.trim() && p.foto.length)) { mostraErrore("C'è una foto senza la descrizione del problema"); return; }
   if (!$("d").value) { mostraErrore("Scegli la scadenza"); return; }
-  const pr = $("pr").value.trim().toUpperCase(), ps = st.ps.slice(), ex = $("ex").value.trim(), d = $("d").value;
+  const pr = $("pr").value.trim().toUpperCase(), ps = st.ps.slice(), d = $("d").value;
   for (const p of lista.slice().reverse()) {   // al contrario: in cima all'elenco resta il primo problema
     const t = p.testo.trim();
-    const riga = {id: nuovoId(), ca, pr, t: t[0].toUpperCase() + t.slice(1), ps, s: 0, ex, nt: "", d, creata: iso(new Date()), autore: $("chi").value};
+    const riga = {id: nuovoId(), ca, pr, t: t[0].toUpperCase() + t.slice(1), ps, s: 0, ex: (p.ex || "").trim(), nt: "", d, creata: iso(new Date()), autore: $("chi").value};
     const foto = [];
     for (const f of p.foto) {
       try { await dbFoto("readwrite", s => s.put(f.buf, riga.id + "/" + f.id)); foto.push(f.id); }
@@ -401,13 +420,15 @@ $("invia").onclick = async () => {
     coda.unshift({riga, stato: "coda", quando: Date.now(), foto});
   }
   const quante = lista.length;
+  ultimo = {ca, pr, chi: $("chi").value, voci: lista.map(p => ({t: p.testo.trim(), ex: (p.ex || "").trim(), bufs: p.foto.map(f => f.buf)}))};
+  disegnaDaFirmare();
   coda = coda.filter((x, i) => x.stato !== "inviata" || (x.foto || []).length || i < 15);
   scrivi("cantieri-coda", coda);
-  problemi.forEach(p => p.foto.forEach(f => URL.revokeObjectURL(f.url))); problemi = [{testo: "", foto: []}]; disegnaProblemi();
+  problemi.forEach(p => p.foto.forEach(f => URL.revokeObjectURL(f.url))); problemi = [{testo: "", ex: "", foto: []}]; disegnaProblemi();
   // pronta per la prossima: resta solo il cantiere (il proprietario si riprende con un tocco dai pulsanti)
   st.ca = ca; scrivi("cantieri-ultimo-ca", ca); $("ca").value = ""; $("pr").value = "";
   if (!suggerimenti.cantieri.includes(ca)) suggerimenti.cantieri.unshift(ca);
-  $("ex").value = ""; st.ps = []; st.gg = 15; $("d").value = traGiorni(15); $("err").hidden = true;
+  st.ps = []; st.gg = 15; $("d").value = traGiorni(15); $("err").hidden = true;
   disegna();
   window.scrollTo({top: 0, behavior: "smooth"});
   await svuotaCoda();
@@ -431,6 +452,155 @@ function disegnaInviate() {
     if (x.stato === "inviata" && fm) st.className = "st coda";
     r.appendChild(t); r.appendChild(st); s.appendChild(r);
   });
+}
+
+// ---------- FIRMA DEL CLIENTE (Eric 03/12): PDF «Riepilogo segnalazioni» con i problemi appena mandati, le loro foto e la firma.
+// Stile della ricevuta dei lavori eseguiti (ricevuta.html). Il PDF resta nel telefono: si manda al cliente con la condivisione.
+let ultimo = null, firmaPdf = null;
+function disegnaDaFirmare() {
+  const b = $("da-firmare");
+  if (!ultimo) { b.hidden = true; return; }
+  const n = ultimo.voci.length;
+  b.hidden = false;
+  b.innerHTML = `<p><b>${n === 1 ? "1 problema segnalato" : n + " problemi segnalati"}</b> · ${escH(ultimo.ca)}${ultimo.pr ? " – " + escH(ultimo.pr) : ""}</p>
+    <button type="button" class="btn-firma" id="apri-firma">✍️ Fai firmare al cliente</button>`;
+  $("apri-firma").onclick = apriFirma;
+}
+const escH = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const dataIt = x => pad(x.getDate()) + "/" + pad(x.getMonth() + 1) + "/" + x.getFullYear();
+const oraIt = x => pad(x.getHours()) + ":" + pad(x.getMinutes());
+let fctx = null, firmata = false;
+function apriFirma() {
+  const g = ultimo; firmaPdf = null;
+  $("velo").hidden = false; document.body.style.overflow = "hidden";
+  $("foglio").innerHTML = `<h2>Firma del cliente</h2>
+    <label for="f-cli" style="font-weight:700;font-size:15px">Nome e cognome di chi firma</label>
+    <input type="text" id="f-cli" autocomplete="name" placeholder="es. Mario Rossi">
+    <div class="dich" id="f-dich"></div>
+    <div class="firma"><canvas id="fc"></canvas><span></span><i>Firma qui col dito</i></div>
+    <button type="button" class="btn-sec" id="f-canc">Cancella firma</button>
+    <button type="button" class="btn-firma" id="f-crea" disabled>Conferma e crea il PDF</button>
+    <button type="button" class="btn-sec" id="f-chiudi">Chiudi</button>`;
+  const dich = () => { $("f-dich").innerHTML = `Io sottoscritto/a <b>${escH($("f-cli").value.trim() || "…")}</b> confermo che in data ${dataIt(new Date())} presso
+    <b>${escH(g.ca)}${g.pr ? " – " + escH(g.pr) : ""}</b> ho segnalato i seguenti lavori da eseguire:
+    <ol>${g.voci.map(v => `<li>${escH(v.t)}${v.bufs.length ? ` <small>(${v.bufs.length} foto)</small>` : ""}</li>`).join("")}</ol>`;
+    $("f-crea").disabled = !(firmata && $("f-cli").value.trim().length >= 3); };
+  $("f-cli").oninput = dich;
+  $("f-chiudi").onclick = chiudiFirma;
+  $("f-canc").onclick = () => { const c = $("fc"); fctx.clearRect(0, 0, c.width, c.height); firmata = false; dich(); };
+  $("f-crea").onclick = creaFirmato;
+  // firma col dito (come ricevuta.html)
+  const c = $("fc"), r = c.getBoundingClientRect(), dpr = Math.max(2, window.devicePixelRatio || 1);
+  c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr);
+  fctx = c.getContext("2d"); fctx.scale(dpr, dpr);
+  fctx.lineWidth = 2.6; fctx.lineCap = "round"; fctx.lineJoin = "round"; fctx.strokeStyle = "#0d1b3d"; fctx.fillStyle = "#0d1b3d";
+  firmata = false;
+  let giu = false, ux = 0, uy = 0;
+  const pos = e => { const b = c.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+  c.onpointerdown = e => { e.preventDefault(); c.setPointerCapture(e.pointerId); giu = true; [ux, uy] = pos(e); fctx.beginPath(); fctx.arc(ux, uy, 1.2, 0, 7); fctx.fill(); };
+  c.onpointermove = e => { if (!giu) return; e.preventDefault(); const [x, y] = pos(e);
+    fctx.beginPath(); fctx.moveTo(ux, uy); fctx.lineTo(x, y); fctx.stroke(); [ux, uy] = [x, y]; };
+  c.onpointerup = c.onpointercancel = () => { if (!giu) return; giu = false; firmata = true; dich(); };
+  dich();
+}
+function chiudiFirma() { $("velo").hidden = true; document.body.style.overflow = ""; }
+function immagineFirma() {   // ritaglia la parte firmata
+  const c = $("fc"), w = c.width, h = c.height, px = fctx.getImageData(0, 0, w, h).data;
+  let x0 = w, y0 = h, x1 = 0, y1 = 0;
+  for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) if (px[(y * w + x) * 4 + 3] > 20) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 <= x0) return null;
+  x0 = Math.max(0, x0 - 12); y0 = Math.max(0, y0 - 12); x1 = Math.min(w, x1 + 12); y1 = Math.min(h, y1 + 12);
+  const o = document.createElement("canvas"); o.width = x1 - x0; o.height = y1 - y0;
+  const g = o.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, o.width, o.height); g.drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
+  return {url: o.toDataURL("image/jpeg", 0.85), w: o.width, h: o.height};
+}
+async function fotoPerPdf(buf) {   // foto più piccola per il PDF (900 px): il file resta leggero da mandare
+  const img = await createImageBitmap(new Blob([buf], {type: "image/jpeg"}));
+  const s = Math.min(1, 900 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+  c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  return {url: c.toDataURL("image/jpeg", 0.75), w: c.width, h: c.height};
+}
+function caricaScript(src) { return new Promise((ok, no) => { if (window.jspdf) return ok();
+  const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
+async function logoDataUrl() {
+  try { const b = await (await fetch("logo-immobiltrade.jpg")).blob();
+    return await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b); }); } catch (e) { return null; }
+}
+async function creaFirmato() {
+  $("f-crea").disabled = true; $("f-crea").textContent = "Creo il PDF…";
+  try {
+    await caricaScript("jspdf.umd.min.js");
+    const g = ultimo, cliente = $("f-cli").value.trim(), quando = new Date(), firma = immagineFirma();
+    const num = nuovoId().slice(0, 8).toUpperCase();
+    const {jsPDF} = window.jspdf, doc = new jsPDF({unit: "mm", format: "a4", compress: true});
+    const L = 20, W = 170;
+    const lg = await logoDataUrl();
+    if (lg) doc.addImage(lg, "JPEG", L, 14, 44, 44 * 232 / 480);
+    doc.setFont("helvetica", "bold"); doc.setFontSize(15); doc.setTextColor(29, 43, 68);
+    doc.text("RIEPILOGO SEGNALAZIONI", L + W, 22, {align: "right"});
+    doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(95, 106, 130);
+    doc.text("N. " + num + "  ·  " + dataIt(quando), L + W, 28, {align: "right"});
+    doc.setDrawColor(238, 133, 36); doc.setLineWidth(0.8); doc.line(L, 40, L + W, 40);
+    let y = 50;
+    const campo = (et, val) => { doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(95, 106, 130); doc.text(et, L, y);
+      doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.setTextColor(20, 20, 20); doc.text(val || "-", L + 48, y); y += 7; };
+    campo("Cantiere", g.ca); campo("Appartamento / proprietario", g.pr || "-"); campo("Cliente", cliente);
+    y += 4;
+    doc.setFont("helvetica", "normal"); doc.setFontSize(11.5); doc.setTextColor(20, 20, 20);
+    doc.splitTextToSize(`Il/La sottoscritto/a ${cliente} conferma che in data ${dataIt(quando)} presso l'immobile sopra indicato sono stati segnalati i seguenti lavori da eseguire:`, W)
+      .forEach(l => { doc.text(l, L, y); y += 6; });
+    y += 2;
+    const pagina = need => { if (y + need > 275) { doc.addPage(); y = 22; } };
+    for (let i = 0; i < g.voci.length; i++) {
+      const v = g.voci[i], righe = doc.splitTextToSize(v.t, W - 10);
+      pagina(righe.length * 6 + 2);
+      doc.setFont("helvetica", "bold"); doc.setFontSize(11.5); doc.setTextColor(20, 20, 20); doc.text((i + 1) + ".", L + 2, y);
+      doc.setFont("helvetica", "normal"); righe.forEach(l => { doc.text(l, L + 10, y); y += 6; });
+      if (v.ex) { doc.setFontSize(9.5); doc.setTextColor(95, 106, 130); doc.text("Esegue: " + v.ex, L + 10, y - 1); y += 4; doc.setFontSize(11.5); doc.setTextColor(20, 20, 20); }
+      // foto: fino a 4 per riga, larghe 40 mm, alte al massimo 32 mm
+      let x = L + 10, alta = 0;
+      for (const buf of v.bufs) {
+        let f; try { f = await fotoPerPdf(buf); } catch (e) { continue; }
+        let fw = 40, fh = fw * f.h / f.w; if (fh > 32) { fh = 32; fw = fh * f.w / f.h; }
+        if (x + fw > L + W) { y += alta + 3; x = L + 10; alta = 0; }
+        if (y + fh > 275) { doc.addPage(); y = 22; x = L + 10; alta = 0; }
+        doc.addImage(f.url, "JPEG", x, y, fw, fh); x += fw + 4; alta = Math.max(alta, fh);
+      }
+      if (alta) y += alta + 3;
+      y += 2.5;
+    }
+    y += 4; pagina(12);
+    doc.setFontSize(10.5); doc.setTextColor(60, 66, 80); doc.text("Per Immobiltrade: " + (g.chi || "-"), L, y); y += 7;
+    const fw = 80, fh = firma ? Math.min(30, fw * firma.h / firma.w) : 24;
+    if (y + fh + 20 > 282) { doc.addPage(); y = 22; }
+    doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(20, 20, 20); doc.text("Firma del cliente", L + W - fw, y); y += 3;
+    if (firma) { const iw = Math.min(fw, fh * firma.w / firma.h), ih = iw * firma.h / firma.w; doc.addImage(firma.url, "JPEG", L + W - fw, y + fh - ih, iw, ih); }
+    y += fh + 2; doc.setDrawColor(150, 150, 150); doc.setLineWidth(0.3); doc.line(L + W - fw, y, L + W, y); y += 5;
+    doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.text(cliente, L + W - fw, y); y += 5;
+    doc.setTextColor(95, 106, 130); doc.setFontSize(8.5); doc.text("Firmato sul telefono il " + dataIt(quando) + " alle " + oraIt(quando), L + W - fw, y);
+    const tot = doc.getNumberOfPages();
+    for (let p = 1; p <= tot; p++) { doc.setPage(p); doc.setFontSize(8); doc.setTextColor(140, 146, 160);
+      doc.text("Immobiltrade · Riepilogo segnalazioni n. " + num, L, 288); doc.text("Pagina " + p + " di " + tot, L + W, 288, {align: "right"}); }
+    const nome = ("Segnalazioni " + g.ca + (g.pr ? " " + g.pr : "") + " " + dataIt(quando).replace(/\//g, "-")).replace(/[\\/:*?"<>|]+/g, "-") + ".pdf";
+    firmaPdf = {blob: doc.output("blob"), nome};
+    mostraFirmato(cliente);
+  } catch (e) {
+    $("f-crea").disabled = false; $("f-crea").textContent = "Conferma e crea il PDF";
+    toast("Non sono riuscito a creare il PDF: riprova");
+  }
+}
+function mostraFirmato(cliente) {
+  const g = ultimo;
+  $("foglio").innerHTML = `<h2>✍️ Firmato</h2><p>${escH(cliente)} · ${escH(g.ca)}${g.pr ? " – " + escH(g.pr) : ""} · ${g.voci.length} ${g.voci.length === 1 ? "problema" : "problemi"}</p>
+    <button type="button" class="btn-firma" id="f-manda">Manda il PDF al cliente</button>
+    <button type="button" class="btn-sec" id="f-apri">Apri / scarica il PDF</button>
+    <button type="button" class="btn-sec" id="f-fine">Fine</button>`;
+  const apri = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(firmaPdf.blob); a.download = firmaPdf.nome; document.body.appendChild(a); a.click(); a.remove(); };
+  $("f-manda").onclick = async () => { const file = new File([firmaPdf.blob], firmaPdf.nome, {type: "application/pdf"});
+    if (navigator.canShare && navigator.canShare({files: [file]})) { try { await navigator.share({files: [file], title: firmaPdf.nome}); } catch (e) {} } else apri(); };
+  $("f-apri").onclick = apri;
+  $("f-fine").onclick = () => { chiudiFirma(); ultimo = null; disegnaDaFirmare(); };
 }
 
 // ---------- registra a voce (Eric 11/11): si dicono le parole chiave della legenda e i campi si compilano da soli.
@@ -471,11 +641,11 @@ function compilaDaVoce(testo) {
     if (noto) { st.ca = noto; $("ca").value = ""; } else $("ca").value = v; fatti.push("cantiere"); }
   if (o.pr) { const v = o.pr.replace(/^(?:il|la|lo|di|del|della|numero|n\.)\s+/i, "").toUpperCase();
     $("pr").value = o.prParola !== "proprietario" && o.prParola !== "proprietaria" && /^\d/.test(v) ? "APP. " + v : v; segna($("pr")); fatti.push("proprietario"); }
-  if (o.t) { let i = problemi.findIndex(p => !p.testo.trim()); if (i < 0) i = problemi.length - 1;
-    problemi[i].testo = o.t[0].toUpperCase() + o.t.slice(1); disegnaProblemi();
-    const t = $("problemi").querySelector(`textarea[data-i="${i}"]`); if (t) segna(t); fatti.push("problema"); }
+  let qui = problemi.findIndex(p => !p.testo.trim()); if (qui < 0) qui = problemi.length - 1;   // riquadro dove va il dettato
+  if (o.t) problemi[qui].testo = o.t[0].toUpperCase() + o.t.slice(1);
   if (o.ex) { const v = o.ex.replace(/^(?:il|la|lo)\s+/i, ""); const noto = suggerimenti.esecutori.find(e => e.toLowerCase().startsWith(v.toLowerCase().split(" ")[0]));
-    $("ex").value = noto || (v[0].toUpperCase() + v.slice(1)); segna($("ex")); fatti.push("chi esegue"); }
+    problemi[qui].ex = noto || (v[0].toUpperCase() + v.slice(1)); fatti.push("chi esegue"); }
+  if (o.t || o.ex) { disegnaProblemi(); const t = $("problemi").querySelector(`textarea[data-i="${qui}"]`); if (t && o.t) { segna(t); fatti.splice(fatti.length - (o.ex ? 1 : 0), 0, "problema"); } }
   if (o.ps) { const chi = [...new Set(o.ps.toLowerCase().split(/[^a-zà-ú]+/).map(w => SOPRANNOMI[w]).filter(Boolean))];
     if (chi.length) { st.ps = chi; fatti.push("responsabile"); } }
   if (o.d) { const m = o.d.toLowerCase().match(/(\d+|[a-z]+)\s*(giorn|settiman)/);
