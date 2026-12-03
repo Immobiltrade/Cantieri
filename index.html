@@ -295,8 +295,7 @@ function disegnaProblemi(fuoco) {
       <div class="prob-ex"><span>Chi esegue</span><input type="text" data-ex="${i}" placeholder="facoltativo, es. Sami (decoratore)" autocomplete="off" autocapitalize="words">
         <div class="chips">${suggerimenti.esecutori.slice(0, 6).map(x => `<button type="button" class="chip" data-exc="${i}" aria-pressed="${(p.ex || "").trim() === x}">${x.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]))}</button>`).join("")}</div></div>
       <div class="prob-foto">${p.foto.map((f, j) => `<span class="mini"><img src="${f.url}" alt="foto"><button type="button" aria-label="Togli la foto" data-tf="${i}:${j}">✕</button></span>`).join("")}
-        <label>📷 Foto<input type="file" accept="image/*" capture="environment" data-foto="${i}"></label>
-        <label>🖼️ Galleria<input type="file" accept="image/*" multiple data-foto="${i}"></label></div>`;
+        <label>📷 Foto<input type="file" accept="image/*" multiple data-foto="${i}"></label></div>`;
     d.querySelector("textarea").value = p.testo;
     d.querySelector("[data-ex]").value = p.ex || "";
     box.appendChild(d);
