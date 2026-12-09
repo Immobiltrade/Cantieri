@@ -291,6 +291,9 @@ function disegna() {
     }
     if (daFissare.length) h += `<div class="avviso">${daFissare.length} ${daFissare.length === 1 ? "lavoro" : "lavori"} ancora senza appuntamento: li trovi in «Elenco».</div>`;
   } else {
+    // Eric 09/12: prima «Da fissare», poi gli appuntamenti per giorno, poi sospese e fatte
+    h += `<h2 class="giorno" style="border-left-color:#2f6fd0;margin-top:6px">Da fissare (${daFissare.length})</h2>`;
+    h += daFissare.length ? daFissare.map(x => scheda(x)).join("") : `<div class="vuoto">Tutti i lavori hanno l'appuntamento 👍</div>`;
     let giorno = "";
     for (const x of conApp) {
       const a = ev[x.id].a, n = Math.round((mezzanotte(a) - mezzanotte(new Date())) / 864e5);
@@ -298,8 +301,6 @@ function disegna() {
       if (g !== giorno) { h += `<h2 class="giorno">${g}</h2>`; giorno = g; }
       h += scheda(x, ev[x.id]);
     }
-    h += `<h2 class="giorno" style="border-left-color:#2f6fd0">Da fissare (${daFissare.length})</h2>`;
-    h += daFissare.length ? daFissare.map(x => scheda(x)).join("") : `<div class="vuoto">Tutti i lavori hanno l'appuntamento 👍</div>`;
     if (sospese.length) h += `<h2>Sospese (${sospese.length})</h2>` + sospese.map(x => scheda(x)).join("");
     if (fatte.length) h += `<h2>Fatte, da controllare (${fatte.length})</h2>` + fatte.map(x => scheda(x)).join("");
   }
