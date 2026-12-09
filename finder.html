@@ -8,7 +8,8 @@
 <link rel="apple-touch-icon" href="icona-180.png">
 <title>Musta Finder</title>
 <!-- MUSTA FINDER (Eric 27/11/2026): dove è Musta e il suo calendario, dal telefono. Verticale = 3 giorni, orizzontale =
-     settimana intera. Tocca un intervento per modificarlo, il «+» per aggiungerne uno. Tieni premuto un intervento e trascinalo per spostarlo (resta lì, 📌); tocca la 📌 = torna mobile.
+     settimana intera. Tocca un intervento per modificarlo, il «+» per aggiungerne uno. Tieni premuto un intervento e trascinalo per spostarlo.
+     Dal 09/12/2026 (Eric) nel calendario solo gli APPUNTAMENTI presi e i lavori FATTI; sotto, l'elenco «Senza appuntamento».
      Dati: cantieri_elenco (codice della bacheca nel link #k=...&o=Musta). Spostamenti: cantieri_calendario
      (supabase_cantieri_calendario.sql). IL CALCOLO DEL CALENDARIO (pianifica) È LO STESSO DI
      App Immobiltrade/immo/calendario_operaio.py: se cambi uno, cambia anche l'altro. -->
@@ -54,6 +55,16 @@ header h1 span{color:var(--arancio)}
 .ev .x{width:20px;height:20px;margin:1px 1px 0 3px;border-radius:50%;background:rgba(255,255,255,.8);color:#7a2a20;font:700 13px/20px system-ui,sans-serif;text-align:center}
 .ev .bordo{position:absolute;left:0;right:0;bottom:0;height:12px}
 .ev .bordo::after{content:"";position:absolute;left:50%;bottom:3px;width:20px;margin-left:-10px;border-top:2px solid rgba(0,0,0,.25)}
+.ev.fatto{background:#e9ecf1 !important;color:#5f6a82;border-left-color:#2e8b57 !important}
+.ev .fx{display:inline-block;background:#2e8b57;color:#fff;font-weight:800;font-size:11px;letter-spacing:.05em;border-radius:4px;padding:0 5px;margin:1px 0 2px}
+#dafissare{margin:12px 10px 0}
+#dafissare h2{font-size:15px;margin:0 0 8px;color:var(--blu)}
+#dafissare .vf{background:#fff;border-radius:12px;padding:10px 12px;margin:0 0 8px;box-shadow:0 1px 3px rgba(0,0,0,.08);border-left:5px solid #999;display:flex;gap:10px;align-items:center}
+#dafissare .vf .tx{flex:1;min-width:0}
+#dafissare .vf .c{font-weight:700;text-transform:uppercase;font-size:12px}
+#dafissare .vf .sc{font-size:12px;color:var(--grigio)}
+#dafissare .vf button{border:0;background:var(--blu2);color:#fff;border-radius:8px;padding:9px 10px;font:inherit;font-weight:600;font-size:13px;white-space:nowrap}
+#dafissare .vuoto{color:var(--grigio);font-size:13px;padding:0 2px 8px}
 .ev.oltre{background-image:repeating-linear-gradient(135deg,transparent 0 8px,rgba(209,49,43,.10) 8px 16px)}
 .linea{position:absolute;left:0;right:0;border-top:2px solid #d1312b;z-index:4}
 .linea::before{content:"";position:absolute;left:-5px;top:-6px;width:10px;height:10px;border-radius:50%;background:#d1312b}
@@ -89,11 +100,12 @@ header h1 span{color:var(--arancio)}
 <div id="ora"><div class="eti">Caricamento…</div></div>
 <div class="barra"><button id="prec">‹</button><button id="oggi">Oggi</button><span class="tit" id="tit"></span><button id="succ">›</button></div>
 <div id="cal"><div class="griglia" id="gr"></div></div>
-<div class="aiuto">Gira il telefono in orizzontale per vedere tutta la settimana. Tieni premuto un intervento e trascinalo
-  per spostarlo (resta lì, 📌); tocca la 📌 per farlo tornare mobile; tira il bordo in basso per cambiare la durata.
-  «Dov'è adesso» viene dal calendario (non dal GPS).</div>
+<div class="aiuto">Gira il telefono in orizzontale per vedere tutta la settimana. Nel calendario ci sono solo gli
+  APPUNTAMENTI presi e i lavori FATTI. Tieni premuto un appuntamento e trascinalo per spostarlo; tira il bordo in basso per
+  cambiare la durata. «Dov'è adesso» viene dal calendario (non dal GPS).</div>
+<div id="dafissare"></div>
 <div class="legenda"><span><i style="background:#d1312b"></i>Alta</span><span><i style="background:#e07b00"></i>Media</span>
-  <span><i style="background:#8a94a6"></i>Bassa</span><span>Colore = cantiere</span><span>⚠ oltre la scadenza</span></div>
+  <span><i style="background:#8a94a6"></i>Bassa</span><span>Colore = cantiere</span><span><i style="background:#2e8b57"></i>FATTO</span><span>⚠ oltre la scadenza</span></div>
 <button id="piu" aria-label="Aggiungi una cosa da fare">+</button>
 <div id="foglio"></div>
 <script>
@@ -138,87 +150,30 @@ function confronta(a, b) {
   return 0;
 }
 function pianifica(righe, adesso) {
-  const aperte = righe.filter(x => (Number(x.s) || 0) < 2);
-  const occ = {};   // giorno → [[da, a], ...] minuti occupati
-  const occupa = (a, b) => {
-    for (let g = mezzanotte(a); g <= b; g = domani(g)) {
-      const i = iso(g) === iso(a) ? minDi(a) : 0, f = iso(g) === iso(b) ? minDi(b) : 1440;
-      if (f > i) (occ[iso(g)] = occ[iso(g)] || []).push([i, f]);
-    }
-  };
-  const liberi = (g, da) => {
-    if (!GIORNI_LAVORO.has(g.getDay())) return [];
-    let pezzi = ORARI.filter(([a, b]) => b > da).map(([a, b]) => [Math.max(a, da), b]);
-    for (const [oa, ob] of (occ[iso(g)] || []).slice().sort((p, q) => p[0] - q[0] || p[1] - q[1])) {
-      const n = [];
-      for (const [a, b] of pezzi) {
-        if (ob <= a || oa >= b) n.push([a, b]);
-        else { if (oa > a) n.push([a, oa]); if (ob < b) n.push([ob, b]); }
-      }
-      pezzi = n;
-    }
-    return pezzi.filter(([a, b]) => b - a >= PASSO);
-  };
-  const riempi = (c, manca) => {
-    const lista = [];
-    for (let k = 0; k < 400 && manca > 0; k++) {
-      const lib = liberi(mezzanotte(c), minDi(c));
-      if (!lib.length) { c = domani(c); continue; }
-      const [a, b] = lib[0];
-      if (b - a < Math.min(manca, 30)) { c = alle(c, b); continue; }   // avanzo di meno di mezz'ora: dopo la pausa
-      const usa = Math.min(manca, b - a), t0 = alle(c, a), t1 = alle(c, a + usa);
-      occupa(t0, t1); lista.push([t0, t1]); manca -= usa; c = t1;
-    }
-    return lista;
-  };
-  const inOrario = t => GIORNI_LAVORO.has(t.getDay()) && ORARI.some(([a, b]) => a <= minDi(t) && minDi(t) < b);
-  const pezzi = {};
-  for (const x of aperte.filter(fissato).sort((a, b) => fissato(a) - fissato(b))) {
-    const a = fissato(x);
-    if (inOrario(a)) pezzi[x.id] = riempi(a, durata(x)[0]);
-    else { const b = new Date(a.getTime() + durata(x)[0] * 60000); occupa(a, b); pezzi[x.id] = [[a, b]]; }
-  }
-  const resto = aperte.filter(x => !fissato(x)).sort(confronta);
-  let cursore = alle(adesso, Math.ceil(minDi(adesso) / PASSO) * PASSO), ultimoCa = null;
-  const liberoOggi = c => liberi(mezzanotte(c), minDi(c)).reduce((s, [a, b]) => s + b - a, 0);
-  const primoLibero = c => {
-    for (let k = 0; k < 400; k++) {
-      const lib = liberi(mezzanotte(c), minDi(c));
-      if (lib.length) return alle(c, lib[0][0]);
-      c = domani(c);
-    }
-    return c;
-  };
-  while (resto.length) {
-    cursore = primoLibero(cursore);
-    const testa = resto[0];
-    const stesso = ultimoCa ? resto.filter(x => (x.ca || "") === ultimoCa) : [];
-    let scelta = testa;
-    if (stesso.length && livello(stesso[0]) === livello(testa)) scelta = stesso[0];
-    else if (stesso.length && liberoOggi(cursore) < durata(testa)[0]) {
-      const entra = stesso.filter(x => durata(x)[0] <= liberoOggi(cursore));
-      if (entra.length) scelta = entra[0];
-    }
-    resto.splice(resto.indexOf(scelta), 1);
-    const manca = durata(scelta)[0];
-    if (manca > liberoOggi(cursore) && liberoOggi(cursore) < 60 && manca <= 480) cursore = primoLibero(domani(cursore));
-    const lista = riempi(cursore, manca);
-    pezzi[scelta.id] = lista;
-    if (lista.length) cursore = lista[lista.length - 1][1];
-    ultimoCa = scelta.ca || "";
-  }
+  // Eric 09/12/2026: il calendario NON si riempie più da solo (= immo/calendario_operaio.py). Ci vanno solo i lavori da fare
+  // con l'APPUNTAMENTO preso (inizio), dall'ora dell'appuntamento per la durata, e quelli FATTI (scritta FATTO):
+  // all'ora dell'appuntamento se c'era, se no finiscono all'ora in cui è stato premuto «Fatto». Le sospese no.
   const out = [];
-  for (const x of aperte) {
-    const lista = pezzi[x.id] || [];
-    const [minuti, stimata] = durata(x);
-    const fine = lista.length ? lista[lista.length - 1][1] : null;
-    const oltre = !!(x.d && fine && iso(fine) > x.d);
-    lista.forEach(([a, b], n) => out.push({id: x.id, inizio: isoOra(a), fine: isoOra(b), a, b, parte: n + 1, parti: lista.length,
-      fissato: !!fissato(x), ca: x.ca || "", pr: x.pr || "", t: String(x.t || ""), nt: String(x.nt || ""), d: x.d || "",
-      lv: livello(x), ore: minuti / 60, stimata, oltre}));
+  for (const x of righe) {
+    const s = Number(x.s) || 0, [minuti, stimata] = durata(x);
+    const fatto = s >= 2 && !!x.fatto_il;
+    let a = fissato(x), b;
+    if (fatto) {
+      const f = new Date(x.fatto_il);
+      if (isNaN(f) || adesso - f > 60 * 864e5) continue;
+      if (a) b = new Date(a.getTime() + minuti * 60000);
+      else { b = alle(f, Math.ceil(minDi(f) / PASSO) * PASSO); a = new Date(Math.max(b.getTime() - minuti * 60000, mezzanotte(b).getTime())); }
+    } else if (s < 2 && a && !x.sosp) b = new Date(a.getTime() + minuti * 60000);
+    else continue;
+    if (b <= a) continue;
+    out.push({id: x.id, inizio: isoOra(a), fine: isoOra(b), a, b, parte: 1, parti: 1, fissato: !fatto,
+      ca: x.ca || "", pr: x.pr || "", t: String(x.t || ""), nt: String(x.nt || ""), d: x.d || "",
+      lv: livello(x), ore: minuti / 60, stimata, oltre: !fatto && !!(x.d && iso(b) > x.d), fatto, fatto_il: fatto ? x.fatto_il : ""});
   }
   return out.sort((p, q) => p.a - q.a);
 }
+// lavori da fare (non sospesi) SENZA appuntamento: priorità, ordine dei tecnici, scadenza
+const senzaAppuntamento = righe => righe.filter(x => (Number(x.s) || 0) < 2 && !x.sosp && !fissato(x)).sort(confronta);
 
 // ================= DATI =================
 const esecutore = ex => ((String(ex || "").match(/[A-Za-zÀ-ÿ']+/) || [""])[0]).toLowerCase();
@@ -231,7 +186,9 @@ async function carica() {
   try {
     const tutte = await rpc("cantieri_elenco", {});
     tuttiCantieri = [...new Set((tutte || []).map(x => (x.ca || "").trim()).filter(Boolean))];
-    righe = (tutte || []).filter(x => esecutore(x.ex) === NOME.toLowerCase() && (Number(x.s) || 0) < 2);
+    // Eric 09/12: anche i lavori FATTI (scritta FATTO nel calendario), ultimi 60 giorni
+    righe = (tutte || []).filter(x => esecutore(x.ex) === NOME.toLowerCase() &&
+      ((Number(x.s) || 0) < 2 || (x.fatto_il && Date.now() - new Date(x.fatto_il) < 60 * 864e5)));
     lsSet("finder-dati-" + NOME, JSON.stringify(righe));
     colonnaSalv = (tutte || []).some(x => "inizio" in x);
     $("stato").textContent = "aggiornato " + new Date().toLocaleTimeString("it-IT", {hour: "2-digit", minute: "2-digit"});
@@ -280,15 +237,16 @@ function giorniVisti() {
 }
 
 function disegnaOra(adesso) {
-  const ora = eventi.find(e => e.a <= adesso && adesso < e.b);
-  const dopo = eventi.find(e => e.a > adesso);
+  const ora = eventi.find(e => !e.fatto && e.a <= adesso && adesso < e.b);
+  const dopo = eventi.find(e => !e.fatto && e.a > adesso);
   let h;
   if (ora) h = `<div class="eti">Adesso dovrebbe essere a</div><div class="dove">${esc(ora.ca)}${ora.pr ? " · " + esc(ora.pr) : ""}</div>
       <div class="cosa">${esc(ora.t)}</div><div class="quando">fino alle ${hhmm(minDi(ora.b))}${dopo ? ` · poi ${esc(dopo.ca)} alle ${hhmm(minDi(dopo.a))}${iso(dopo.a) !== iso(adesso) ? " di " + dataLunga(dopo.a) : ""}` : ""}</div>`;
   else if (dopo) h = `<div class="eti">Adesso nessun intervento in calendario · il prossimo</div><div class="dove">${esc(dopo.ca)}${dopo.pr ? " · " + esc(dopo.pr) : ""}</div>
       <div class="cosa">${esc(dopo.t)}</div><div class="quando">${iso(dopo.a) === iso(adesso) ? "oggi" : dataLunga(dopo.a)} alle ${hhmm(minDi(dopo.a))}</div>`;
   else h = `<div class="eti">${esc(NOME)}</div><div class="dove">Niente da fare in calendario</div>`;
-  $("ora").innerHTML = h + `<div class="quando">${righe.length} ${righe.length === 1 ? "lavoro aperto" : "lavori aperti"}</div>`;
+  const aperti = righe.filter(x => (Number(x.s) || 0) < 2).length, daF = senzaAppuntamento(righe).length;
+  $("ora").innerHTML = h + `<div class="quando">${aperti} ${aperti === 1 ? "lavoro aperto" : "lavori aperti"}${daF ? ` · ${daF} senza appuntamento` : ""}</div>`;
   $("ora").style.borderLeftColor = ora ? COL_LV[ora.lv] : "#8a94a6";
 }
 
@@ -313,16 +271,24 @@ function disegna() {
       const a = Math.max(minDi(e.a), ORA0 * 60), b = Math.min(minDi(e.b) || 1440, ORA1 * 60);
       if (b <= a) continue;
       const parte = e.parti > 1 ? ` · ${e.parte}/${e.parti}` : "";
-      c += `<div class="ev${e.oltre ? " oltre" : ""}${e.a <= adesso && adesso < e.b ? " adesso" : ""}" data-id="${esc(e.id)}" data-dur="${b - a}"
+      c += `<div class="ev${e.fatto ? " fatto" : ""}${e.oltre ? " oltre" : ""}${!e.fatto && e.a <= adesso && adesso < e.b ? " adesso" : ""}" data-id="${esc(e.id)}" data-dur="${b - a}"
         style="top:${(a - ORA0 * 60) * px / 60}px;height:${Math.max(20, (b - a) * px / 60 - 2)}px;background-color:${colCantiere(e.ca)};border-left-color:${COL_LV[e.lv]}">
-        <span class="m">${e.fissato ? `<span class="pin">📌</span>` : ""}${e.oltre ? "⚠" : ""}<span class="x" title="Elimina">✕</span></span>
-        <span class="o">${hhmm(minDi(e.a))}–${hhmm(minDi(e.b))}${parte}</span><span class="c">${esc(e.ca)}</span>
-        <span class="t">${e.pr ? `<span class="p">${esc(e.pr)}:</span> ` : ""}${esc(e.t)}</span><span class="bordo"></span></div>`;
+        <span class="m">${e.oltre ? "⚠" : ""}${e.fatto ? "" : `<span class="x" title="Elimina">✕</span>`}</span>
+        ${e.fatto ? `<span class="fx">✓ FATTO</span>` : `<span class="o">${hhmm(minDi(e.a))}–${hhmm(minDi(e.b))}${parte}</span>`}<span class="c">${esc(e.ca)}</span>
+        <span class="t">${e.pr ? `<span class="p">${esc(e.pr)}:</span> ` : ""}${esc(e.t)}</span>${e.fatto ? "" : `<span class="bordo"></span>`}</div>`;
     }
     h += c + `</div>`;
   }
   gr.innerHTML = h;
-  gr.querySelectorAll(".ev").forEach(el => { el.addEventListener("touchstart", tocco, {passive: true}); el.addEventListener("mousedown", tocco); });
+  gr.querySelectorAll(".ev:not(.fatto)").forEach(el => { el.addEventListener("touchstart", tocco, {passive: true}); el.addEventListener("mousedown", tocco); });
+  gr.querySelectorAll(".ev.fatto").forEach(el => el.addEventListener("click", () => { selez = el.dataset.id; foglio(); }));
+  // Eric 09/12: sotto il calendario i lavori SENZA appuntamento, con «Prendi appuntamento»
+  const nf = senzaAppuntamento(righe);
+  $("dafissare").innerHTML = `<h2>Senza appuntamento (${nf.length})</h2>` + (nf.length ? nf.map(x => `<div class="vf" style="border-left-color:${COL_LV[livello(x)]}">
+      <div class="tx"><div class="c">${esc(x.ca || "")}${x.pr ? " · " + esc(x.pr) : ""}</div><div>${esc(x.t)}</div>
+      <div class="sc">${LIVELLI[livello(x)]}${x.d ? " · entro il " + x.d.slice(8, 10) + "/" + x.d.slice(5, 7) : ""}${x.du ? " · " + String(x.du).replace(".", ",") + " ore" : ""}</div></div>
+      <button type="button" data-app="${esc(x.id)}">📅 Prendi appuntamento</button></div>`).join("") : `<div class="vuoto">Tutti i lavori hanno l'appuntamento.</div>`);
+  $("dafissare").querySelectorAll("[data-app]").forEach(b => b.onclick = () => { selez = b.dataset.app; foglio(); setTimeout(() => $("fg") && $("fg").focus(), 250); });
   foglio();
 }
 
@@ -358,7 +324,6 @@ function tocco(ev) {
     if (annullato) return;
     if (!mosso) {
       el.classList.remove("trascina");
-      if (pin) { salva(id, {inizio: null}); return; }
       if (ics) { elimina(id); return; }
       selez = id; foglio(); return;
     }
@@ -386,9 +351,18 @@ function foglio() {
   const nuovo = selez === "nuovo", x = nuovo ? {} : righe.find(r => r.id === selez);
   if (!x) { selez = null; foglio(); return; }
   const pezzi = eventi.filter(e => e.id === selez), e = pezzi[0];
+  if (!nuovo && (Number(x.s) || 0) >= 2) {   // Eric 09/12: lavoro FATTO, solo da vedere
+    f.innerHTML = `<h3>✓ FATTO · ${esc(x.ca || "")}${x.pr ? " · " + esc(x.pr) : ""}</h3><div class="testo">${esc(x.t)}</div>
+      ${x.fatto_il ? `<div class="r">Segnato fatto ${dataLunga(new Date(x.fatto_il))} alle ${hhmm(minDi(new Date(x.fatto_il)))}</div>` : ""}
+      ${x.nt ? `<div class="r">Note: ${esc(x.nt)}</div>` : ""}<button id="fchiudi">Chiudi</button>`;
+    f.dataset.id = selez; f.className = "on"; $("piu").hidden = true;
+    $("fchiudi").onclick = () => { selez = null; foglio(); };
+    return;
+  }
   const lv = nuovo ? 2 : livello(x), du = nuovo ? 2 : (parseFloat(x.du) || ""), dd = s => s ? s.slice(8, 10) + "/" + s.slice(5, 7) : "";
   const scad = nuovo ? iso(new Date(Date.now() + 15 * 864e5)) : (x.d || "");
-  const giorno0 = !nuovo && fissato(x) ? iso(fissato(x)) : "";   // Eric 30/11: giorno scelto a mano (facoltativo)
+  const giorno0 = !nuovo && fissato(x) ? iso(fissato(x)) : "";   // Eric 09/12: APPUNTAMENTO (giorno + ora); vuoto = da fissare
+  const ora0 = !nuovo && fissato(x) ? hhmm(minDi(fissato(x))) : "08:00";
   const cantieri = [...new Set(tuttiCantieri.concat(righe.map(r => r.ca || "")))].filter(Boolean).sort();
   f.innerHTML = `<h3>${nuovo ? `Nuova cosa da fare per ${esc(NOME)}` : "Modifica l'intervento"}</h3>
     <div class="due"><label>Cantiere *<input id="fca" list="elca" value="${esc(x.ca || "")}" placeholder="es. VIA ANDORNO" autocapitalize="characters"></label>
@@ -398,15 +372,16 @@ function foglio() {
     <label>Priorità</label><div class="lv" id="flv">${[1, 2, 3].map(n => `<button type="button" data-lv="${n}" class="${n === lv ? "on" : ""}" style="--c:${COL_LV[n]}">${LIVELLI[n]}</button>`).join("")}</div>
     <div class="due"><label>Durata (ore)<input id="fdu" type="number" inputmode="decimal" min="0.25" step="0.25" value="${du}" placeholder="2 (stimata)"></label>
       <label>Entro il<input id="fd" type="date" value="${esc(scad)}"></label></div>
-    <label>Giorno in cui farlo <span class="facolt">(facoltativo)</span><input id="fg" type="date" value="${esc(giorno0)}"></label>
-    <div class="r" style="margin-top:-4px">Se lo lasci vuoto, il giorno lo decide il calendario in automatico. Se lo scegli, comincia quel giorno alle 8:00.</div>
+    <div class="due"><label>Appuntamento: giorno<input id="fg" type="date" value="${esc(giorno0)}"></label>
+      <label>Ora<input id="fo" type="time" step="900" value="${esc(ora0)}"></label></div>
+    <div class="r" style="margin-top:-4px">Va nel calendario solo con l'appuntamento. Senza giorno resta nell'elenco «Senza appuntamento».</div>
     ${nuovo ? `<label>Responsabile (chi controlla)<select id="fps">${RESPONSABILI.map(r => `<option${r === "Eric" ? " selected" : ""}>${r}</option>`).join("")}</select></label>` : ""}
     <label>Note<textarea id="fnt" rows="2">${esc(x.nt || "")}</textarea></label>
-    ${e ? `<div class="r">${pezzi.map(p => `${dataLunga(p.a)} ${hhmm(minDi(p.a))}–${hhmm(minDi(p.b))}`).join(" · ")}${e.fissato ? " · 📌 messo a mano" : ""}</div>` : ""}
+    ${e ? `<div class="r">Appuntamento: ${pezzi.map(p => `${dataLunga(p.a)} ${hhmm(minDi(p.a))}–${hhmm(minDi(p.b))}`).join(" · ")}</div>` : ""}
     ${e && e.oltre ? `<div class="r" style="color:#d1312b"><b>⚠ finisce dopo la scadenza${x.d ? " (" + dd(x.d) + ")" : ""}</b></div>` : ""}
     <div id="ferr" class="r" style="color:#d1312b"></div>
     <button class="primo" id="fsalva">${nuovo ? "Aggiungi" : "Salva"}</button>
-    ${e && e.fissato ? `<button id="fauto">Togli la puntina (torna mobile)</button>` : ""}<button id="fchiudi">Chiudi</button>`;
+    ${e ? `<button id="fauto">Togli l'appuntamento</button>` : ""}<button id="fchiudi">Chiudi</button>`;
   f.dataset.id = selez; f.className = "on"; $("piu").hidden = true;
   let sceltoLv = lv;
   $("flv").onclick = ev => { const b = ev.target.closest("button"); if (!b) return; sceltoLv = Number(b.dataset.lv); $("flv").querySelectorAll("button").forEach(n => n.classList.toggle("on", n === b)); };
@@ -418,9 +393,10 @@ function foglio() {
     const v = parseFloat(String($("fdu").value).replace(",", "."));
     const campi = {ca, pr: $("fpr").value.trim().toUpperCase(), t: t[0].toUpperCase() + t.slice(1), nt: $("fnt").value.trim(),
                    d: $("fd").value || "", du: v > 0 ? Math.round(v * 4) / 4 : null, lv: sceltoLv};
-    const g = $("fg").value, id = selez;
-    if (nuovo) { if (g) campi.inizio = inizioDelGiorno(g, null); aggiungi(campi, $("fps").value); }
-    else { modifica(id, campi); if (g !== giorno0) salva(id, {inizio: g ? inizioDelGiorno(g, fissato(x)) : null}); }
+    const g = $("fg").value, o = $("fo").value || "08:00", id = selez;
+    const quando = g ? appuntamento(g, o) : null;
+    if (nuovo) { if (g) campi.inizio = quando; aggiungi(campi, $("fps").value); }
+    else { modifica(id, campi); if (g !== giorno0 || (g && o !== ora0)) salva(id, {inizio: quando}); }
     selez = null; foglio();
   };
 }
@@ -439,10 +415,10 @@ async function elimina(id) {
   carica();
 }
 
-// Eric 30/11: giorno scelto (facoltativo) → inizio; alle 8:00, o all'ora che aveva già se era fissato; vuoto = automatico
-function inizioDelGiorno(g, prima) {
-  const [y, m, d] = g.split("-").map(Number);
-  return new Date(y, m - 1, d, 0, prima ? minDi(prima) : ORARI[0][0]).toISOString();
+// Eric 09/12: appuntamento = giorno + ora scelti → inizio
+function appuntamento(g, o) {
+  const [y, m, d] = g.split("-").map(Number), [hh, mm] = o.split(":").map(Number);
+  return new Date(y, m - 1, d, hh || 0, mm || 0).toISOString();
 }
 
 async function modifica(id, campi) {

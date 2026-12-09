@@ -75,6 +75,34 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 /* Eric 30/11: ricevuta di lavoro fatto firmata dal cliente sul telefono (ricevuta.html) */
 a.ricevuta { display: flex; align-items: center; justify-content: center; height: 54px; border-radius: 12px; background: var(--card);
   border: 2px solid #EE8524; color: var(--fg); font-weight: 700; font-size: 17px; text-decoration: none; margin: 0 0 6px }
+/* Eric 09/12: due viste (Elenco / Calendario), appuntamenti per giorno, «Prendi appuntamento» */
+.schede { display: flex; gap: 8px; margin: 4px 0 10px }
+.schede button { flex: 1; height: 46px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: 700 16px var(--font) }
+.schede button.on { background: var(--navy); color: var(--navy-fg); border-color: var(--navy) }
+.app { background: #2f6fd0; color: #fff; flex: 1 0 100% !important }
+.app.cambia { background: var(--chip); color: var(--fg) }
+.urg.a { background: #dce8fb; color: #1d4f9e } .urg.s { background: #dce8fb; color: #1d4f9e }
+.cd.sosp { border-color: #2f6fd0 }
+.sett { display: flex; align-items: center; gap: 8px; margin: 4px 0 6px }
+.sett button { height: 42px; min-width: 46px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: 700 16px var(--font) }
+.sett b { flex: 1; text-align: center; font-size: 16px }
+.gc { background: var(--card); border: 1px solid var(--line); border-radius: 12px; margin: 0 0 10px; overflow: hidden }
+.gc h3 { margin: 0; padding: 8px 12px; font-size: 16px; background: var(--chip) }
+.gc h3.oggi { background: var(--navy); color: var(--navy-fg) }
+.gc .ap { display: flex; gap: 10px; padding: 9px 12px; border-top: 1px solid var(--line); border-left: 5px solid #999 }
+.gc .ap .h { font-weight: 800; white-space: nowrap; min-width: 92px; font-size: 15px }
+.gc .ap.fatto { opacity: .7 } .gc .ap .fx { display: inline-block; background: var(--ok); color: #fff; font-weight: 800; font-size: 12px; border-radius: 4px; padding: 0 6px; margin-bottom: 2px }
+.gc .nn { color: var(--muted); padding: 8px 12px; font-size: 15px }
+#foglio { position: fixed; left: 0; right: 0; bottom: 0; background: var(--card); border-radius: 18px 18px 0 0; box-shadow: 0 -6px 24px rgba(0,0,0,.25);
+  padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); z-index: 30; display: none }
+#foglio.on { display: block }
+#foglio h3 { margin: 0 0 6px; font-size: 19px }
+#foglio .t { margin: 0 0 10px }
+#foglio label { display: block; font-size: 14px; font-weight: 700; color: var(--muted); margin: 8px 0 }
+#foglio input { display: block; width: 100%; height: 52px; margin-top: 4px; font: 600 19px var(--font); border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; background: var(--bg); color: var(--fg) }
+#foglio .due { display: grid; grid-template-columns: 1.4fr 1fr; gap: 10px }
+#foglio .bt { padding: 10px 0 0 }
+#foglio .si { background: #2f6fd0; color: #fff }
 footer { text-align: center; color: var(--muted); font-size: 13px; margin-top: 16px }
 </style>
 </head>
@@ -86,7 +114,9 @@ footer { text-align: center; color: var(--muted); font-size: 13px; margin-top: 1
 <main>
   <div id="msg"></div>
   <a id="vai-ricevuta" class="ricevuta" href="ricevuta.html">✍️ Ricevuta da far firmare al cliente</a>
+  <div class="schede"><button type="button" id="v-elenco" class="on">📋 Elenco</button><button type="button" id="v-cal">📅 Calendario</button></div>
   <div id="lista"></div>
+  <div id="foglio"></div>
   <footer id="piede"></footer>
 </main>
 <script>
@@ -123,7 +153,7 @@ async function chiama(percorso, opz = {}) {
 }
 const rpc = (nome, corpo) => chiama("/rest/v1/rpc/" + nome, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(corpo)});
 
-// ================= CALENDARIO (Eric 27/11): COPIA ESATTA di pianifica di finder.html (= immo/calendario_operaio.py).
+// ================= CALENDARIO: COPIA ESATTA di pianifica di finder.html (= immo/calendario_operaio.py). Dal 09/12 solo appuntamenti + FATTI.
 // Se cambia lì, ricopiarla qui: così Musta vede le cose nello stesso ordine del calendario.
 const ORARI = [[480, 720], [780, 1020]];       // 8-12 e 13-17
 const GIORNI_LAVORO = new Set([1, 2, 3, 4, 5]); // lun-ven (getDay: domenica = 0)
@@ -145,87 +175,30 @@ function confronta(a, b) {
   return 0;
 }
 function pianifica(righe, adesso) {
-  const aperte = righe.filter(x => (Number(x.s) || 0) < 2);
-  const occ = {};   // giorno → [[da, a], ...] minuti occupati
-  const occupa = (a, b) => {
-    for (let g = mezzanotte(a); g <= b; g = domani(g)) {
-      const i = iso(g) === iso(a) ? minDi(a) : 0, f = iso(g) === iso(b) ? minDi(b) : 1440;
-      if (f > i) (occ[iso(g)] = occ[iso(g)] || []).push([i, f]);
-    }
-  };
-  const liberi = (g, da) => {
-    if (!GIORNI_LAVORO.has(g.getDay())) return [];
-    let pezzi = ORARI.filter(([a, b]) => b > da).map(([a, b]) => [Math.max(a, da), b]);
-    for (const [oa, ob] of (occ[iso(g)] || []).slice().sort((p, q) => p[0] - q[0] || p[1] - q[1])) {
-      const n = [];
-      for (const [a, b] of pezzi) {
-        if (ob <= a || oa >= b) n.push([a, b]);
-        else { if (oa > a) n.push([a, oa]); if (ob < b) n.push([ob, b]); }
-      }
-      pezzi = n;
-    }
-    return pezzi.filter(([a, b]) => b - a >= PASSO);
-  };
-  const riempi = (c, manca) => {
-    const lista = [];
-    for (let k = 0; k < 400 && manca > 0; k++) {
-      const lib = liberi(mezzanotte(c), minDi(c));
-      if (!lib.length) { c = domani(c); continue; }
-      const [a, b] = lib[0];
-      if (b - a < Math.min(manca, 30)) { c = alle(c, b); continue; }   // avanzo di meno di mezz'ora: dopo la pausa
-      const usa = Math.min(manca, b - a), t0 = alle(c, a), t1 = alle(c, a + usa);
-      occupa(t0, t1); lista.push([t0, t1]); manca -= usa; c = t1;
-    }
-    return lista;
-  };
-  const inOrario = t => GIORNI_LAVORO.has(t.getDay()) && ORARI.some(([a, b]) => a <= minDi(t) && minDi(t) < b);
-  const pezzi = {};
-  for (const x of aperte.filter(fissato).sort((a, b) => fissato(a) - fissato(b))) {
-    const a = fissato(x);
-    if (inOrario(a)) pezzi[x.id] = riempi(a, durata(x)[0]);
-    else { const b = new Date(a.getTime() + durata(x)[0] * 60000); occupa(a, b); pezzi[x.id] = [[a, b]]; }
-  }
-  const resto = aperte.filter(x => !fissato(x)).sort(confronta);
-  let cursore = alle(adesso, Math.ceil(minDi(adesso) / PASSO) * PASSO), ultimoCa = null;
-  const liberoOggi = c => liberi(mezzanotte(c), minDi(c)).reduce((s, [a, b]) => s + b - a, 0);
-  const primoLibero = c => {
-    for (let k = 0; k < 400; k++) {
-      const lib = liberi(mezzanotte(c), minDi(c));
-      if (lib.length) return alle(c, lib[0][0]);
-      c = domani(c);
-    }
-    return c;
-  };
-  while (resto.length) {
-    cursore = primoLibero(cursore);
-    const testa = resto[0];
-    const stesso = ultimoCa ? resto.filter(x => (x.ca || "") === ultimoCa) : [];
-    let scelta = testa;
-    if (stesso.length && livello(stesso[0]) === livello(testa)) scelta = stesso[0];
-    else if (stesso.length && liberoOggi(cursore) < durata(testa)[0]) {
-      const entra = stesso.filter(x => durata(x)[0] <= liberoOggi(cursore));
-      if (entra.length) scelta = entra[0];
-    }
-    resto.splice(resto.indexOf(scelta), 1);
-    const manca = durata(scelta)[0];
-    if (manca > liberoOggi(cursore) && liberoOggi(cursore) < 60 && manca <= 480) cursore = primoLibero(domani(cursore));
-    const lista = riempi(cursore, manca);
-    pezzi[scelta.id] = lista;
-    if (lista.length) cursore = lista[lista.length - 1][1];
-    ultimoCa = scelta.ca || "";
-  }
+  // Eric 09/12/2026: il calendario NON si riempie più da solo (= immo/calendario_operaio.py). Ci vanno solo i lavori da fare
+  // con l'APPUNTAMENTO preso (inizio), dall'ora dell'appuntamento per la durata, e quelli FATTI (scritta FATTO):
+  // all'ora dell'appuntamento se c'era, se no finiscono all'ora in cui è stato premuto «Fatto». Le sospese no.
   const out = [];
-  for (const x of aperte) {
-    const lista = pezzi[x.id] || [];
-    const [minuti, stimata] = durata(x);
-    const fine = lista.length ? lista[lista.length - 1][1] : null;
-    const oltre = !!(x.d && fine && iso(fine) > x.d);
-    lista.forEach(([a, b], n) => out.push({id: x.id, inizio: isoOra(a), fine: isoOra(b), a, b, parte: n + 1, parti: lista.length,
-      fissato: !!fissato(x), ca: x.ca || "", pr: x.pr || "", t: String(x.t || ""), nt: String(x.nt || ""), d: x.d || "",
-      lv: livello(x), ore: minuti / 60, stimata, oltre}));
+  for (const x of righe) {
+    const s = Number(x.s) || 0, [minuti, stimata] = durata(x);
+    const fatto = s >= 2 && !!x.fatto_il;
+    let a = fissato(x), b;
+    if (fatto) {
+      const f = new Date(x.fatto_il);
+      if (isNaN(f) || adesso - f > 60 * 864e5) continue;
+      if (a) b = new Date(a.getTime() + minuti * 60000);
+      else { b = alle(f, Math.ceil(minDi(f) / PASSO) * PASSO); a = new Date(Math.max(b.getTime() - minuti * 60000, mezzanotte(b).getTime())); }
+    } else if (s < 2 && a && !x.sosp) b = new Date(a.getTime() + minuti * 60000);
+    else continue;
+    if (b <= a) continue;
+    out.push({id: x.id, inizio: isoOra(a), fine: isoOra(b), a, b, parte: 1, parti: 1, fissato: !fatto,
+      ca: x.ca || "", pr: x.pr || "", t: String(x.t || ""), nt: String(x.nt || ""), d: x.d || "",
+      lv: livello(x), ore: minuti / 60, stimata, oltre: !fatto && !!(x.d && iso(b) > x.d), fatto, fatto_il: fatto ? x.fatto_il : ""});
   }
   return out.sort((p, q) => p.a - q.a);
 }
+// lavori da fare (non sospesi) SENZA appuntamento: priorità, ordine dei tecnici, scadenza
+const senzaAppuntamento = righe => righe.filter(x => (Number(x.s) || 0) < 2 && !x.sosp && !fissato(x)).sort(confronta);
 
 
 let dati = leggi("cantieri-o-dati", null);   // ultima copia: si vede anche senza rete
@@ -256,19 +229,17 @@ function nomeGiorno(d) {
   return n === 0 ? "Oggi · " + data : n === 1 ? "Domani · " + data : n < 0 ? "Da fare (in ritardo)" : data;
 }
 
-function scheda(x, i, pz) {
-  const [cl, txt0, quando] = urgenza(x), occ = inCorso[x.id];
-  // Eric 27/11: N. e orario del calendario (pz = pezzi del calendario di questa cosa), a destra la scadenza come prima
-  let ore = "";
-  if (pz && pz.length) {
-    const a = pz[0].a, b = pz[pz.length - 1].b;
-    ore = iso(a) === iso(b) ? ` · ${hm(a)}–${hm(b)}` : ` · dalle ${hm(a)}, continua ${iso(b) === iso(domani(a)) ? "domani" : GIORNO[b.getDay()]}`;
-  }
-  const txt = (x.s < 2 && i !== undefined ? `N. ${i + 1}${ore} · ` : "") + txt0;
+function scheda(x, pz) {
+  let [cl, txt0, quando] = urgenza(x);
+  const occ = inCorso[x.id];
+  // Eric 09/12: con l'appuntamento in alto l'orario; sospese in blu (niente scadenza)
+  let txt = txt0;
+  if (x.s < 2 && x.sosp) { cl = "s"; txt = "⏸ Sospesa: per ora non si fa"; quando = ""; }
+  else if (x.s < 2 && pz) { cl = "a"; txt = `📅 ${hm(pz.a)}–${hm(pz.b)}`; }
   const foto = (x.foto || []).map(f => `<a href="${urlFoto(f.p)}" target="_blank" rel="noopener"><img src="${urlFoto(f.p)}" alt="foto" loading="lazy"></a>`).join("");
   const chi = (x.ps || []).length ? `Responsabile: ${esc(x.ps.join(", "))}` : "";
   const fatto = x.s === 2;
-  return `<div class="cd">
+  return `<div class="cd${x.sosp && x.s < 2 ? " sosp" : ""}">
     <div class="urg ${cl}"><span>${txt}</span><span>${esc(quando)}</span></div>
     <div class="corpo">
       <div class="ca">${esc(x.ca || "Cantiere")}${x.pr ? `<span class="pr">${esc(x.pr)}</span>` : ""}</div>
@@ -277,39 +248,98 @@ function scheda(x, i, pz) {
       ${chi ? `<div class="chi">${chi}</div>` : ""}
       ${foto ? `<div class="foto">${foto}</div>` : ""}
     </div>
-    ${occ ? `<div class="inv">${occ === "foto" ? "Invio foto…" : "Salvataggio…"}</div>` : ""}
+    ${occ ? `<div class="inv">${occ === "foto" ? "Invio foto…" : occ === "app" ? "Salvo l'appuntamento…" : "Salvataggio…"}</div>` : ""}
     <div class="bt">
       <label class="ph${occ || !navigator.onLine ? " off" : ""}"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Scatta foto
         <input type="file" accept="image/*" capture="environment" data-foto="${esc(x.id)}"></label>
       <label class="ph${occ || !navigator.onLine ? " off" : ""}"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M20 16l-5-5-9 8.5"/></svg>Galleria
         <input type="file" accept="image/*" multiple data-foto="${esc(x.id)}"></label>
+      ${!fatto && !x.sosp ? `<button type="button" class="app${pz ? " cambia" : ""}" data-app="${esc(x.id)}"${occ || !navigator.onLine ? " disabled" : ""}>📅 ${pz ? "Cambia appuntamento" : "Prendi appuntamento"}</button>` : ""}
       ${fatto ? `<button type="button" class="an" data-annulla="${esc(x.id)}"${occ ? " disabled" : ""}>Annulla «Fatto»</button>`
               : `<button type="button" class="ok" data-fatto="${esc(x.id)}"${occ ? " disabled" : ""}><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Fatto</button>`}
     </div>
   </div>`;
 }
 
+let vista = "elenco", lunedi = null;
+const lunDi = d => { const x = mezzanotte(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
 function disegna() {
   if (!dati) { $("lista").innerHTML = ""; return; }
   $("titolo").firstChild.textContent = "Ciao " + dati.nome;
   const righe = dati.righe || [];
-  const daFare = righe.filter(x => x.s < 2), fatte = righe.filter(x => x.s === 2);
-  $("sotto").textContent = daFare.length ? `${daFare.length} ${daFare.length === 1 ? "cosa da fare" : "cose da fare"}, giorno per giorno` : "Niente da fare";
-  // Eric 27/11: stesso ordine del calendario (Musta Finder), una sotto l'altra; scorrendo si passa ai giorni dopo
-  const pezzi = {};
-  for (const e of pianifica(daFare, new Date())) (pezzi[e.id] = pezzi[e.id] || []).push(e);
-  const quando = x => pezzi[x.id] ? pezzi[x.id][0].a : new Date(8.64e15);
-  daFare.sort((p, q) => quando(p) - quando(q));
-  let h = "", giorno = "";
-  daFare.forEach((x, i) => {
-    const g = pezzi[x.id] ? nomeGiorno(quando(x)) : "";
-    if (g && g !== giorno) { h += `<h2 class="giorno">${g}</h2>`; giorno = g; }
-    h += scheda(x, i, pezzi[x.id]);
-  });
-  if (!daFare.length) h = `<div class="vuoto">Nessun lavoro da fare 👍</div>`;
-  if (fatte.length) h += `<h2>Fatte, da controllare (${fatte.length})</h2>` + fatte.map(x => scheda(x)).join("");
+  const aperte = righe.filter(x => x.s < 2), fatte = righe.filter(x => x.s === 2);
+  const eventi = pianifica(righe, new Date());
+  const ev = {}; for (const e of eventi) if (!e.fatto) ev[e.id] = e;
+  const conApp = aperte.filter(x => ev[x.id] && !x.sosp).sort((p, q) => ev[p.id].a - ev[q.id].a);
+  const daFissare = senzaAppuntamento(aperte), sospese = aperte.filter(x => x.sosp);
+  $("sotto").textContent = aperte.length ? `${conApp.length} con appuntamento · ${daFissare.length} da fissare` : "Niente da fare";
+  $("v-elenco").classList.toggle("on", vista === "elenco"); $("v-cal").classList.toggle("on", vista === "cal");
+  let h = "";
+  if (vista === "cal") {
+    // Eric 09/12: il calendario intero, settimana per settimana (appuntamenti + lavori FATTI)
+    if (!lunedi) lunedi = lunDi(new Date());
+    const fine = new Date(lunedi); fine.setDate(fine.getDate() + 6);
+    h += `<div class="sett"><button type="button" id="s-prec">‹</button><b>${lunedi.getDate()} ${MESE[lunedi.getMonth()].slice(0, 3)} – ${fine.getDate()} ${MESE[fine.getMonth()].slice(0, 3)}</b><button type="button" id="s-oggi">Oggi</button><button type="button" id="s-succ">›</button></div>`;
+    for (let k = 0; k < 7; k++) {
+      const d = new Date(lunedi); d.setDate(d.getDate() + k);
+      const del = eventi.filter(e => iso(e.a) === iso(d));
+      if (d.getDay() === 0 && !del.length) continue;
+      h += `<div class="gc"><h3${iso(d) === iso(new Date()) ? ' class="oggi"' : ""}>${GIORNO[d.getDay()]} ${d.getDate()} ${MESE[d.getMonth()]}</h3>` +
+        (del.length ? del.map(e => `<div class="ap${e.fatto ? " fatto" : ""}" style="border-left-color:${e.fatto ? "var(--ok)" : COL_LV[e.lv]}">
+          <div class="h">${hm(e.a)}–${hm(e.b)}</div><div>${e.fatto ? `<span class="fx">✓ FATTO</span><br>` : ""}<b>${esc(e.ca)}</b>${e.pr ? ` · ${esc(e.pr)}` : ""}<br>${esc(e.t)}</div></div>`).join("")
+          : `<div class="nn">Nessun appuntamento</div>`) + `</div>`;
+    }
+    if (daFissare.length) h += `<div class="avviso">${daFissare.length} ${daFissare.length === 1 ? "lavoro" : "lavori"} ancora senza appuntamento: li trovi in «Elenco».</div>`;
+  } else {
+    let giorno = "";
+    for (const x of conApp) {
+      const a = ev[x.id].a, n = Math.round((mezzanotte(a) - mezzanotte(new Date())) / 864e5);
+      const g = n < 0 ? "Appuntamenti passati, non ancora fatti" : nomeGiorno(a);
+      if (g !== giorno) { h += `<h2 class="giorno">${g}</h2>`; giorno = g; }
+      h += scheda(x, ev[x.id]);
+    }
+    h += `<h2 class="giorno" style="border-left-color:#2f6fd0">Da fissare (${daFissare.length})</h2>`;
+    h += daFissare.length ? daFissare.map(x => scheda(x)).join("") : `<div class="vuoto">Tutti i lavori hanno l'appuntamento 👍</div>`;
+    if (sospese.length) h += `<h2>Sospese (${sospese.length})</h2>` + sospese.map(x => scheda(x)).join("");
+    if (fatte.length) h += `<h2>Fatte, da controllare (${fatte.length})</h2>` + fatte.map(x => scheda(x)).join("");
+  }
   $("lista").innerHTML = h;
+  if (vista === "cal") {
+    $("s-prec").onclick = () => { lunedi.setDate(lunedi.getDate() - 7); disegna(); };
+    $("s-succ").onclick = () => { lunedi.setDate(lunedi.getDate() + 7); disegna(); };
+    $("s-oggi").onclick = () => { lunedi = null; disegna(); };
+  }
   $("piede").textContent = dati.quando ? "Aggiornato alle " + new Date(dati.quando).toLocaleTimeString("it-IT", {hour: "2-digit", minute: "2-digit"}) : "";
+}
+const COL_LV = {1: "#d1312b", 2: "#e07b00", 3: "#8a94a6"};
+
+// Eric 09/12: «Prendi appuntamento» = giorno + ora (operaio_appuntamento, supabase_cantieri_sospese_appuntamenti.sql)
+function apriAppuntamento(id) {
+  const x = (dati.righe || []).find(r => r.id === id); if (!x) return;
+  const a = fissato(x), f = $("foglio");
+  const g0 = a ? iso(a) : iso(new Date()), o0 = a ? String(a.getHours()).padStart(2, "0") + ":" + String(a.getMinutes()).padStart(2, "0") : "08:00";
+  f.innerHTML = `<h3>📅 ${a ? "Cambia appuntamento" : "Prendi appuntamento"}</h3>
+    <div class="t"><b>${esc(x.ca || "")}</b>${x.pr ? " · " + esc(x.pr) : ""} — ${esc(x.t)}</div>
+    <div class="due"><label>Giorno<input type="date" id="a-g" value="${g0}"></label><label>Ora<input type="time" id="a-o" step="900" value="${o0}"></label></div>
+    <div class="bt"><button type="button" class="si" id="a-si">Salva</button>${a ? `<button type="button" class="an" id="a-no">Togli</button>` : ""}<button type="button" class="an" id="a-x">Chiudi</button></div>`;
+  f.className = "on";
+  $("a-x").onclick = () => { f.className = ""; };
+  $("a-si").onclick = () => {
+    const g = $("a-g").value, o = $("a-o").value || "08:00";
+    if (!g) return;
+    const [y, m, d] = g.split("-").map(Number), [hh, mm] = o.split(":").map(Number);
+    f.className = ""; segnaApp(id, new Date(y, m - 1, d, hh, mm).toISOString());
+  };
+  if ($("a-no")) $("a-no").onclick = () => { f.className = ""; segnaApp(id, ""); };
+}
+async function segnaApp(id, inizio) {
+  inCorso[id] = "app"; disegna();
+  try { await rpc("operaio_appuntamento", {o: O, vid: id, inizio}); delete inCorso[id]; await carica(); }
+  catch (e) {
+    delete inCorso[id];
+    msg(e.stato === 404 ? "Appuntamento non salvato: in Supabase va lanciato il file «supabase_cantieri_sospese_appuntamenti.sql»." : "Appuntamento non salvato: controlla la rete e riprova.", true);
+    disegna();
+  }
 }
 
 async function carica() {
@@ -368,12 +398,15 @@ $("lista").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.fatto) segna(b.dataset.fatto, true);
   if (b.dataset.annulla) segna(b.dataset.annulla, false);
+  if (b.dataset.app) apriAppuntamento(b.dataset.app);
 });
 $("lista").addEventListener("change", e => {
   const i = e.target; if (!i.dataset.foto || !i.files.length) return;
   mandaFoto(i.dataset.foto, [...i.files]); i.value = "";
 });
 $("aggiorna").addEventListener("click", carica);
+$("v-elenco").onclick = () => { vista = "elenco"; disegna(); scrollTo(0, 0); };
+$("v-cal").onclick = () => { vista = "cal"; disegna(); scrollTo(0, 0); };
 document.addEventListener("visibilitychange", () => { if (!document.hidden && !Object.keys(inCorso).length) carica(); });
 addEventListener("online", carica); addEventListener("offline", () => { msg("Senza rete: vedi l'ultimo elenco scaricato."); disegna(); });
 
