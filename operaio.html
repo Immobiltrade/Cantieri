@@ -102,12 +102,20 @@ a.ricevuta { display: flex; align-items: center; justify-content: center; height
 #foglio input { display: block; width: 100%; height: 52px; margin-top: 4px; font: 600 19px var(--font); border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; background: var(--bg); color: var(--fg) }
 #foglio .due { display: grid; grid-template-columns: 1.4fr 1fr; gap: 10px }
 #foglio .bt { padding: 10px 0 0 }
-#foglio .gs { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 10px; -webkit-overflow-scrolling: touch }
-#foglio .gs button { flex: 0 0 auto; width: 62px; padding: 8px 0; border-radius: 12px; border: 2px solid var(--line); background: var(--bg); color: var(--fg); display: flex; flex-direction: column; align-items: center; font: 600 13px var(--font) }
-#foglio .gs button b { font-size: 21px }
-#foglio .gs button.on { border-color: #2f6fd0; background: #2f6fd0; color: #fff }
-#foglio .gs button:disabled { opacity: .35 }
-#foglio .os { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-height: 40vh; overflow-y: auto }
+#foglio .cm-hd { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 6px; font-size: 17px; text-transform: capitalize }
+#foglio .cm-hd button { width: 44px; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: 800 20px var(--font) }
+#foglio .cm-hd button:disabled { opacity: .3 }
+#foglio .cm { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; text-align: center }
+#foglio .cm i { font-style: normal; font-size: 12px; color: var(--muted); font-weight: 700 }
+#foglio .cm button { position: relative; height: 40px; border: 0; border-radius: 50%; background: none; color: var(--muted); font: 500 16px var(--font); opacity: .45 }
+#foglio .cm button.lib { color: var(--fg); font-weight: 800; opacity: 1 }
+#foglio .cm button.lib::after { content: ""; position: absolute; left: 50%; bottom: 3px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: #2f6fd0 }
+#foglio .cm button.og { text-decoration: underline }
+#foglio .cm button.on { background: #2f6fd0; color: #fff }
+#foglio .cm button.on::after { background: #fff }
+#foglio .lb { font-size: 14px; font-weight: 700; color: var(--muted); margin: 10px 0 6px }
+#foglio { max-height: 92vh; overflow-y: auto }
+#foglio .os { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px }
 #foglio .os button { padding: 13px 0; border-radius: 10px; border: 2px solid #2f6fd0; background: var(--bg); color: #2f6fd0; font: 800 17px var(--font) }
 #foglio .os .nn { grid-column: 1 / -1; color: var(--muted); padding: 8px 0 }
 #foglio .si { background: #2f6fd0; color: #fff }
@@ -163,7 +171,7 @@ const rpc = (nome, corpo) => chiama("/rest/v1/rpc/" + nome, {method: "POST", hea
 
 // ================= CALENDARIO: COPIA ESATTA di pianifica di finder.html (= immo/calendario_operaio.py). Dal 09/12 solo appuntamenti + FATTI.
 // Se cambia lì, ricopiarla qui: così Musta vede le cose nello stesso ordine del calendario.
-const ORARI = [[480, 720], [780, 1020]];       // 8-12 e 13-17
+const ORARI = [[480, 1020]];                   // 8-17, senza pausa pranzo (Eric 09/12: Musta si regola da solo)
 const GIORNI_LAVORO = new Set([1, 2, 3, 4, 5]); // lun-ven (getDay: domenica = 0)
 const DURATA_STD = 2, PASSO = 15;
 const LIVELLI = {1: "Alta", 2: "Media", 3: "Bassa"};
@@ -208,8 +216,7 @@ function pianifica(righe, adesso) {
 // lavori da fare (non sospesi) SENZA appuntamento: priorità, ordine dei tecnici, scadenza
 const senzaAppuntamento = righe => righe.filter(x => (Number(x.s) || 0) < 2 && !x.sosp && !fissato(x)).sort(confronta);
 // Eric 09/12: ORARI LIBERI per prendere appuntamento (come da Apple): inizi ogni mezz'ora, nell'orario di lavoro, che non
-// si sovrappongono agli appuntamenti già presi (da fare, non sospesi; il lavoro stesso non conta). Lavoro fino a 4 ore =
-// tutto dentro 8-12 o 13-17; più lungo = dalle 8 o dalle 13 e finisce entro le 17. (= orari_liberi in immo/calendario_operaio.py)
+// si sovrappongono agli appuntamenti già presi (da fare, non sospesi; il lavoro stesso non conta). Dalle 8, finisce entro le 17. (= orari_liberi in immo/calendario_operaio.py)
 const PASSO_LIBERI = 30;
 function orariLiberi(righe, x, giorno, adesso) {
   if (!GIORNI_LAVORO.has(giorno.getDay())) return [];
@@ -223,8 +230,7 @@ function orariLiberi(righe, x, giorno, adesso) {
   const out = [];
   for (let m = ORARI[0][0]; m < ORARI[ORARI.length - 1][1]; m += PASSO_LIBERI) {
     const fine = m + minuti;
-    const blocco = ORARI.find(([p, q]) => m >= p && m < q); if (!blocco) continue;
-    if (minuti <= 240 ? fine > blocco[1] : (fine > ORARI[ORARI.length - 1][1] || !ORARI.some(([p]) => p === m))) continue;
+    if (fine > ORARI[ORARI.length - 1][1]) continue;   // Eric 09/12: niente pausa pranzo, basta finire entro le 17
     if (m <= ora) continue;
     if (occ.some(([p, q]) => m < q && fine > p)) continue;
     out.push(m);
@@ -238,6 +244,34 @@ function giorniLiberi(righe, x, adesso, quanti = 15) {
   return out;
 }
 const hhmm = m => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+// Eric 09/12 (variante A, come da Apple): il giorno si sceglie dal CALENDARIO DEL MESE; i giorni con almeno un orario libero
+// hanno il puntino, gli altri sono spenti; ‹ › cambia mese (nessun limite in avanti, indietro fino al mese corrente).
+// stato = {mese: primo del mese, g: "aaaa-mm-gg" scelto}; scegli(g) quando si tocca un giorno.
+const NOMI_MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
+function calendarioMese(el, righe, x, stato, scegli) {
+  const adesso = new Date(), m0 = new Date(adesso.getFullYear(), adesso.getMonth(), 1), M = stato.mese;
+  const nGiorni = new Date(M.getFullYear(), M.getMonth() + 1, 0).getDate(), vuoti = (M.getDay() + 6) % 7;
+  let h = `<div class="cm-hd"><button type="button" data-mm="-1"${M <= m0 ? " disabled" : ""} aria-label="Mese prima">‹</button>
+    <b>${NOMI_MESI[M.getMonth()]} ${M.getFullYear()}</b><button type="button" data-mm="1" aria-label="Mese dopo">›</button></div>
+    <div class="cm">${["L", "M", "M", "G", "V", "S", "D"].map(s => `<i>${s}</i>`).join("")}${"<span></span>".repeat(vuoti)}`;
+  for (let g = 1; g <= nGiorni; g++) {
+    const d = new Date(M.getFullYear(), M.getMonth(), g), lib = orariLiberi(righe, x, d, adesso).length > 0;
+    h += `<button type="button" class="${lib ? "lib" : ""}${iso(d) === stato.g ? " on" : ""}${iso(d) === iso(adesso) ? " og" : ""}" data-g="${iso(d)}"${lib ? "" : " disabled"}>${g}</button>`;
+  }
+  el.innerHTML = h + "</div>";
+  el.querySelectorAll("[data-mm]").forEach(b => b.onclick = () => {
+    stato.mese = new Date(M.getFullYear(), M.getMonth() + Number(b.dataset.mm), 1); calendarioMese(el, righe, x, stato, scegli);
+  });
+  el.querySelectorAll("[data-g]").forEach(b => b.onclick = () => { stato.g = b.dataset.g; calendarioMese(el, righe, x, stato, scegli); scegli(stato.g); });
+}
+// primo giorno con orari liberi (da oggi, fino a 60 giorni): il calendario si apre lì
+function primoLibero(righe, x) {
+  const adesso = new Date(); let d = mezzanotte(adesso);
+  for (let i = 0; i < 60; i++, d = domani(d)) if (orariLiberi(righe, x, d, adesso).length) return d;
+  return mezzanotte(adesso);
+}
+const daIso = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+
 
 
 
@@ -356,26 +390,27 @@ const COL_LV = {1: "#d1312b", 2: "#e07b00", 3: "#8a94a6"};
 
 // Eric 09/12: «Prendi appuntamento» come da Apple: si sceglie il giorno, poi uno degli ORARI LIBERI (orariLiberi);
 // salva con operaio_appuntamento (supabase_cantieri_sospese_appuntamenti.sql)
-function apriAppuntamento(id, giornoScelto) {
+function apriAppuntamento(id) {
   const x = (dati.righe || []).find(r => r.id === id); if (!x) return;
-  const a = fissato(x), f = $("foglio"), adesso = new Date();
-  const gg = giorniLiberi(dati.righe || [], x, adesso);
-  const primo = gg.find(([, l]) => l.length) || gg[0];
-  const g = giornoScelto || (a && gg.some(([d]) => iso(d) === iso(a)) ? iso(a) : iso(primo[0]));
-  const sel = gg.find(([d]) => iso(d) === g) || primo;
+  const a = fissato(x), f = $("foglio"), righe = dati.righe || [];
+  const g0 = a && a >= mezzanotte(new Date()) ? mezzanotte(a) : primoLibero(righe, x);
+  const stato = {mese: new Date(g0.getFullYear(), g0.getMonth(), 1), g: iso(g0)};
   const [min] = durata(x);
   f.innerHTML = `<h3>📅 ${a ? "Cambia appuntamento" : "Prendi appuntamento"}</h3>
-    <div class="t"><b>${esc(x.ca || "")}</b>${x.pr ? " · " + esc(x.pr) : ""} — ${esc(x.t)}<br><small>Durata ${String(min / 60).replace(".", ",")} ore${a ? " · ora: " + esc(nomeGiorno(a)) + " alle " + hhmm(minDi(a)) : ""}</small></div>
-    <div class="gs">${gg.map(([d, l]) => `<button type="button" data-g="${iso(d)}" class="${iso(d) === iso(sel[0]) ? "on" : ""}"${l.length ? "" : " disabled"}>
-      <small>${GIORNO[d.getDay()].slice(0, 3)}</small><b>${d.getDate()}</b><small>${MESE[d.getMonth()].slice(0, 3)}</small></button>`).join("")}</div>
-    <div class="os">${sel[1].length ? sel[1].map(m => `<button type="button" data-m="${m}">${hhmm(m)}</button>`).join("") : `<div class="nn">Nessun orario libero in questo giorno.</div>`}</div>
+    <div class="t"><b>${esc(x.ca || "")}</b>${x.pr ? " · " + esc(x.pr) : ""} — ${esc(x.t)}<br><small>Durata ${String(min / 60).replace(".", ",")} ${min === 60 ? "ora" : "ore"}${a ? " · ora: " + GIORNO[a.getDay()] + " " + a.getDate() + " " + MESE[a.getMonth()] + " alle " + hhmm(minDi(a)) : ""}</small></div>
+    <div id="a-cal"></div><div class="lb" id="a-lb"></div><div class="os" id="a-os"></div>
     <div class="bt">${a ? `<button type="button" class="an" id="a-no">Togli l'appuntamento</button>` : ""}<button type="button" class="an" id="a-x">Chiudi</button></div>`;
   f.className = "on";
-  f.querySelectorAll("[data-g]").forEach(b => b.onclick = () => apriAppuntamento(id, b.dataset.g));
-  f.querySelectorAll("[data-m]").forEach(b => b.onclick = () => {
-    const m = +b.dataset.m, d = sel[0];
-    f.className = ""; segnaApp(id, new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, m).toISOString());
-  });
+  const orari = g => {
+    const d = daIso(g), l = orariLiberi(righe, x, d, new Date());
+    $("a-lb").textContent = `${GIORNO[d.getDay()]} ${d.getDate()} ${MESE[d.getMonth()]}: orari liberi`;
+    $("a-os").innerHTML = l.length ? l.map(m => `<button type="button" data-m="${m}">${hhmm(m)}</button>`).join("") : `<div class="nn">Nessun orario libero in questo giorno.</div>`;
+    $("a-os").querySelectorAll("[data-m]").forEach(b => b.onclick = () => {
+      f.className = ""; segnaApp(id, new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, +b.dataset.m).toISOString());
+    });
+  };
+  calendarioMese($("a-cal"), righe, x, stato, orari);
+  orari(stato.g);
   $("a-x").onclick = () => { f.className = ""; };
   if ($("a-no")) $("a-no").onclick = () => { f.className = ""; segnaApp(id, ""); };
 }
