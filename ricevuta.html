@@ -202,9 +202,8 @@ function disegna() {
   if (posto) {
     html += delPosto().map(x => `<div class="voce${st.scelte.has(x.id) ? " on" : ""}" data-v="${esc(x.id)}"><span class="sp">${st.scelte.has(x.id) ? "✓" : ""}</span>
       <div class="tx"><div>${esc(x.t)}</div>${x.ex || x.nt ? `<small>${esc([x.ex ? "Esegue: " + x.ex : "", x.nt].filter(Boolean).join(" · "))}</small>` : ""}</div></div>`
-      + (st.scelte.has(x.id) ? rigaCosto(`data-cv="${esc(x.id)}" data-k`, cgDi(x).costo, cgDi(x).gar) : "")).join("");
-    html += st.extra.map((e, i) => `<div class="extra"><div class="riga" style="margin:0"><input type="text" data-extra="${i}" value="${esc(e.t)}" placeholder="Altro lavoro fatto (non in elenco)"><button type="button" class="btn sec" data-via="${i}" aria-label="Togli">✕</button></div>
-      ${rigaCosto(`data-ce="${i}" data-k`, e.costo, e.gar)}</div>`).join("");
+      ).join("");   // Eric 09/12: niente costo stimato / garanzia qui (si mettono solo quando si invia la segnalazione)
+    html += st.extra.map((e, i) => `<div class="extra"><div class="riga" style="margin:0"><input type="text" data-extra="${i}" value="${esc(e.t)}" placeholder="Altro lavoro fatto (non in elenco)"><button type="button" class="btn sec" data-via="${i}" aria-label="Togli">✕</button></div></div>`).join("");
     html += `<div class="riga"><button type="button" class="btn sec" id="tutte">Seleziona tutte</button><button type="button" class="btn sec" id="piu">+ Altro lavoro</button></div>`;
   } else html += `<div class="sotto">Scegli prima cantiere e appartamento.</div>`;
   html += `</section>`;

@@ -102,6 +102,14 @@ a.ricevuta { display: flex; align-items: center; justify-content: center; height
 #foglio input { display: block; width: 100%; height: 52px; margin-top: 4px; font: 600 19px var(--font); border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; background: var(--bg); color: var(--fg) }
 #foglio .due { display: grid; grid-template-columns: 1.4fr 1fr; gap: 10px }
 #foglio .bt { padding: 10px 0 0 }
+#foglio .gs { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 10px; -webkit-overflow-scrolling: touch }
+#foglio .gs button { flex: 0 0 auto; width: 62px; padding: 8px 0; border-radius: 12px; border: 2px solid var(--line); background: var(--bg); color: var(--fg); display: flex; flex-direction: column; align-items: center; font: 600 13px var(--font) }
+#foglio .gs button b { font-size: 21px }
+#foglio .gs button.on { border-color: #2f6fd0; background: #2f6fd0; color: #fff }
+#foglio .gs button:disabled { opacity: .35 }
+#foglio .os { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-height: 40vh; overflow-y: auto }
+#foglio .os button { padding: 13px 0; border-radius: 10px; border: 2px solid #2f6fd0; background: var(--bg); color: #2f6fd0; font: 800 17px var(--font) }
+#foglio .os .nn { grid-column: 1 / -1; color: var(--muted); padding: 8px 0 }
 #foglio .si { background: #2f6fd0; color: #fff }
 footer { text-align: center; color: var(--muted); font-size: 13px; margin-top: 16px }
 </style>
@@ -199,6 +207,38 @@ function pianifica(righe, adesso) {
 }
 // lavori da fare (non sospesi) SENZA appuntamento: priorità, ordine dei tecnici, scadenza
 const senzaAppuntamento = righe => righe.filter(x => (Number(x.s) || 0) < 2 && !x.sosp && !fissato(x)).sort(confronta);
+// Eric 09/12: ORARI LIBERI per prendere appuntamento (come da Apple): inizi ogni mezz'ora, nell'orario di lavoro, che non
+// si sovrappongono agli appuntamenti già presi (da fare, non sospesi; il lavoro stesso non conta). Lavoro fino a 4 ore =
+// tutto dentro 8-12 o 13-17; più lungo = dalle 8 o dalle 13 e finisce entro le 17. (= orari_liberi in immo/calendario_operaio.py)
+const PASSO_LIBERI = 30;
+function orariLiberi(righe, x, giorno, adesso) {
+  if (!GIORNI_LAVORO.has(giorno.getDay())) return [];
+  const [minuti] = durata(x), occ = [];
+  for (const r of righe) {
+    if (r.id === x.id || (Number(r.s) || 0) >= 2 || r.sosp || !r.inizio) continue;
+    const a = new Date(r.inizio); if (iso(a) !== iso(giorno)) continue;
+    occ.push([minDi(a), minDi(a) + durata(r)[0]]);
+  }
+  const ora = iso(giorno) === iso(adesso) ? minDi(adesso) : iso(giorno) < iso(adesso) ? 9999 : -1;
+  const out = [];
+  for (let m = ORARI[0][0]; m < ORARI[ORARI.length - 1][1]; m += PASSO_LIBERI) {
+    const fine = m + minuti;
+    const blocco = ORARI.find(([p, q]) => m >= p && m < q); if (!blocco) continue;
+    if (minuti <= 240 ? fine > blocco[1] : (fine > ORARI[ORARI.length - 1][1] || !ORARI.some(([p]) => p === m))) continue;
+    if (m <= ora) continue;
+    if (occ.some(([p, q]) => m < q && fine > p)) continue;
+    out.push(m);
+  }
+  return out;
+}
+// prossimi giorni di lavoro (da oggi) con quanti orari liberi
+function giorniLiberi(righe, x, adesso, quanti = 15) {
+  const out = []; let d = mezzanotte(adesso);
+  for (let i = 0; out.length < quanti && i < 40; i++, d = domani(d)) if (GIORNI_LAVORO.has(d.getDay())) out.push([d, orariLiberi(righe, x, d, adesso)]);
+  return out;
+}
+const hhmm = m => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+
 
 
 let dati = leggi("cantieri-o-dati", null);   // ultima copia: si vede anche senza rete
@@ -235,7 +275,7 @@ function scheda(x, pz) {
   // Eric 09/12: con l'appuntamento in alto l'orario; sospese in blu (niente scadenza)
   let txt = txt0;
   if (x.s < 2 && x.sosp) { cl = "s"; txt = "⏸ Sospesa: per ora non si fa"; quando = ""; }
-  else if (x.s < 2 && pz) { cl = "a"; txt = `📅 ${hm(pz.a)}–${hm(pz.b)}`; }
+  else if (x.s < 2 && pz) { cl = "a"; txt = `📅 ${pz.a < mezzanotte(new Date()) ? GIORNO[pz.a.getDay()] + " " + pz.a.getDate() + " " + MESE[pz.a.getMonth()] + " · " : ""}${hm(pz.a)}–${hm(pz.b)}`; }   // Eric 09/12: i passati con il giorno
   const foto = (x.foto || []).map(f => `<a href="${urlFoto(f.p)}" target="_blank" rel="noopener"><img src="${urlFoto(f.p)}" alt="foto" loading="lazy"></a>`).join("");
   const chi = (x.ps || []).length ? `Responsabile: ${esc(x.ps.join(", "))}` : "";
   const fatto = x.s === 2;
@@ -291,9 +331,7 @@ function disegna() {
     }
     if (daFissare.length) h += `<div class="avviso">${daFissare.length} ${daFissare.length === 1 ? "lavoro" : "lavori"} ancora senza appuntamento: li trovi in «Elenco».</div>`;
   } else {
-    // Eric 09/12: prima «Da fissare», poi gli appuntamenti per giorno, poi sospese e fatte
-    h += `<h2 class="giorno" style="border-left-color:#2f6fd0;margin-top:6px">Da fissare (${daFissare.length})</h2>`;
-    h += daFissare.length ? daFissare.map(x => scheda(x)).join("") : `<div class="vuoto">Tutti i lavori hanno l'appuntamento 👍</div>`;
+    // Eric 09/12 (sera): prima gli appuntamenti per giorno, poi «Da fissare», poi sospese e fatte
     let giorno = "";
     for (const x of conApp) {
       const a = ev[x.id].a, n = Math.round((mezzanotte(a) - mezzanotte(new Date())) / 864e5);
@@ -301,6 +339,8 @@ function disegna() {
       if (g !== giorno) { h += `<h2 class="giorno">${g}</h2>`; giorno = g; }
       h += scheda(x, ev[x.id]);
     }
+    h += `<h2 class="giorno" style="border-left-color:#2f6fd0;margin-top:6px">Da fissare (${daFissare.length})</h2>`;
+    h += daFissare.length ? daFissare.map(x => scheda(x)).join("") : `<div class="vuoto">Tutti i lavori hanno l'appuntamento 👍</div>`;
     if (sospese.length) h += `<h2>Sospese (${sospese.length})</h2>` + sospese.map(x => scheda(x)).join("");
     if (fatte.length) h += `<h2>Fatte, da controllare (${fatte.length})</h2>` + fatte.map(x => scheda(x)).join("");
   }
@@ -314,23 +354,29 @@ function disegna() {
 }
 const COL_LV = {1: "#d1312b", 2: "#e07b00", 3: "#8a94a6"};
 
-// Eric 09/12: «Prendi appuntamento» = giorno + ora (operaio_appuntamento, supabase_cantieri_sospese_appuntamenti.sql)
-function apriAppuntamento(id) {
+// Eric 09/12: «Prendi appuntamento» come da Apple: si sceglie il giorno, poi uno degli ORARI LIBERI (orariLiberi);
+// salva con operaio_appuntamento (supabase_cantieri_sospese_appuntamenti.sql)
+function apriAppuntamento(id, giornoScelto) {
   const x = (dati.righe || []).find(r => r.id === id); if (!x) return;
-  const a = fissato(x), f = $("foglio");
-  const g0 = a ? iso(a) : iso(new Date()), o0 = a ? String(a.getHours()).padStart(2, "0") + ":" + String(a.getMinutes()).padStart(2, "0") : "08:00";
+  const a = fissato(x), f = $("foglio"), adesso = new Date();
+  const gg = giorniLiberi(dati.righe || [], x, adesso);
+  const primo = gg.find(([, l]) => l.length) || gg[0];
+  const g = giornoScelto || (a && gg.some(([d]) => iso(d) === iso(a)) ? iso(a) : iso(primo[0]));
+  const sel = gg.find(([d]) => iso(d) === g) || primo;
+  const [min] = durata(x);
   f.innerHTML = `<h3>📅 ${a ? "Cambia appuntamento" : "Prendi appuntamento"}</h3>
-    <div class="t"><b>${esc(x.ca || "")}</b>${x.pr ? " · " + esc(x.pr) : ""} — ${esc(x.t)}</div>
-    <div class="due"><label>Giorno<input type="date" id="a-g" value="${g0}"></label><label>Ora<input type="time" id="a-o" step="900" value="${o0}"></label></div>
-    <div class="bt"><button type="button" class="si" id="a-si">Salva</button>${a ? `<button type="button" class="an" id="a-no">Togli</button>` : ""}<button type="button" class="an" id="a-x">Chiudi</button></div>`;
+    <div class="t"><b>${esc(x.ca || "")}</b>${x.pr ? " · " + esc(x.pr) : ""} — ${esc(x.t)}<br><small>Durata ${String(min / 60).replace(".", ",")} ore${a ? " · ora: " + esc(nomeGiorno(a)) + " alle " + hhmm(minDi(a)) : ""}</small></div>
+    <div class="gs">${gg.map(([d, l]) => `<button type="button" data-g="${iso(d)}" class="${iso(d) === iso(sel[0]) ? "on" : ""}"${l.length ? "" : " disabled"}>
+      <small>${GIORNO[d.getDay()].slice(0, 3)}</small><b>${d.getDate()}</b><small>${MESE[d.getMonth()].slice(0, 3)}</small></button>`).join("")}</div>
+    <div class="os">${sel[1].length ? sel[1].map(m => `<button type="button" data-m="${m}">${hhmm(m)}</button>`).join("") : `<div class="nn">Nessun orario libero in questo giorno.</div>`}</div>
+    <div class="bt">${a ? `<button type="button" class="an" id="a-no">Togli l'appuntamento</button>` : ""}<button type="button" class="an" id="a-x">Chiudi</button></div>`;
   f.className = "on";
+  f.querySelectorAll("[data-g]").forEach(b => b.onclick = () => apriAppuntamento(id, b.dataset.g));
+  f.querySelectorAll("[data-m]").forEach(b => b.onclick = () => {
+    const m = +b.dataset.m, d = sel[0];
+    f.className = ""; segnaApp(id, new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, m).toISOString());
+  });
   $("a-x").onclick = () => { f.className = ""; };
-  $("a-si").onclick = () => {
-    const g = $("a-g").value, o = $("a-o").value || "08:00";
-    if (!g) return;
-    const [y, m, d] = g.split("-").map(Number), [hh, mm] = o.split(":").map(Number);
-    f.className = ""; segnaApp(id, new Date(y, m - 1, d, hh, mm).toISOString());
-  };
   if ($("a-no")) $("a-no").onclick = () => { f.className = ""; segnaApp(id, ""); };
 }
 async function segnaApp(id, inizio) {

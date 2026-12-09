@@ -80,6 +80,12 @@ header h1 span{color:var(--arancio)}
 #foglio button{border:1px solid #cfd6e1;background:#fff;border-radius:8px;padding:10px 14px;font:inherit;margin:8px 6px 0 0;color:var(--blu)}
 #foglio button.primo{background:var(--arancio);border-color:var(--arancio);color:#fff}
 #foglio{max-height:88vh}
+#foglio .gs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px}
+#foglio .gs button{flex:0 0 auto;width:52px;margin:0;padding:5px 0;display:flex;flex-direction:column;align-items:center;border-radius:10px}
+#foglio .gs button b{font-size:17px}#foglio .gs button.on{background:var(--blu);color:#fff;border-color:var(--blu)}
+#foglio .gs button:disabled{opacity:.35}
+#foglio .os{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px}
+#foglio .os button{margin:0;padding:8px 0;font-weight:700}#foglio .os button.on{background:var(--blu);color:#fff}
 #foglio label{display:block;font-size:12px;color:var(--grigio);margin:9px 0 3px;font-weight:600}
 #foglio .facolt{font-weight:400;font-style:italic;color:#EE8524}
 #foglio input,#foglio textarea,#foglio select{display:block;width:100%;margin-top:3px;border:1px solid #cfd6e1;border-radius:8px;padding:9px 10px;font:inherit;font-size:16px;color:var(--blu);background:#fff}
@@ -174,6 +180,38 @@ function pianifica(righe, adesso) {
 }
 // lavori da fare (non sospesi) SENZA appuntamento: priorità, ordine dei tecnici, scadenza
 const senzaAppuntamento = righe => righe.filter(x => (Number(x.s) || 0) < 2 && !x.sosp && !fissato(x)).sort(confronta);
+// Eric 09/12: ORARI LIBERI per prendere appuntamento (come da Apple): inizi ogni mezz'ora, nell'orario di lavoro, che non
+// si sovrappongono agli appuntamenti già presi (da fare, non sospesi; il lavoro stesso non conta). Lavoro fino a 4 ore =
+// tutto dentro 8-12 o 13-17; più lungo = dalle 8 o dalle 13 e finisce entro le 17. (= orari_liberi in immo/calendario_operaio.py)
+const PASSO_LIBERI = 30;
+function orariLiberi(righe, x, giorno, adesso) {
+  if (!GIORNI_LAVORO.has(giorno.getDay())) return [];
+  const [minuti] = durata(x), occ = [];
+  for (const r of righe) {
+    if (r.id === x.id || (Number(r.s) || 0) >= 2 || r.sosp || !r.inizio) continue;
+    const a = new Date(r.inizio); if (iso(a) !== iso(giorno)) continue;
+    occ.push([minDi(a), minDi(a) + durata(r)[0]]);
+  }
+  const ora = iso(giorno) === iso(adesso) ? minDi(adesso) : iso(giorno) < iso(adesso) ? 9999 : -1;
+  const out = [];
+  for (let m = ORARI[0][0]; m < ORARI[ORARI.length - 1][1]; m += PASSO_LIBERI) {
+    const fine = m + minuti;
+    const blocco = ORARI.find(([p, q]) => m >= p && m < q); if (!blocco) continue;
+    if (minuti <= 240 ? fine > blocco[1] : (fine > ORARI[ORARI.length - 1][1] || !ORARI.some(([p]) => p === m))) continue;
+    if (m <= ora) continue;
+    if (occ.some(([p, q]) => m < q && fine > p)) continue;
+    out.push(m);
+  }
+  return out;
+}
+// prossimi giorni di lavoro (da oggi) con quanti orari liberi
+function giorniLiberi(righe, x, adesso, quanti = 15) {
+  const out = []; let d = mezzanotte(adesso);
+  for (let i = 0; out.length < quanti && i < 40; i++, d = domani(d)) if (GIORNI_LAVORO.has(d.getDay())) out.push([d, orariLiberi(righe, x, d, adesso)]);
+  return out;
+}
+const hhmm = m => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+
 
 // ================= DATI =================
 const esecutore = ex => ((String(ex || "").match(/[A-Za-zÀ-ÿ']+/) || [""])[0]).toLowerCase();
@@ -215,7 +253,6 @@ const COL_LV = {1: "#d1312b", 2: "#e07b00", 3: "#8a94a6"};
 const GG = ["Dom", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab"];
 const MESI = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
-const hhmm = m => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
 const orizzontale = () => innerWidth > innerHeight || innerWidth >= 900;
 const quantiGiorni = () => orizzontale() ? 6 : 3;
 const lunDi = d => { const x = mezzanotte(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
@@ -372,9 +409,12 @@ function foglio() {
     <label>Priorità</label><div class="lv" id="flv">${[1, 2, 3].map(n => `<button type="button" data-lv="${n}" class="${n === lv ? "on" : ""}" style="--c:${COL_LV[n]}">${LIVELLI[n]}</button>`).join("")}</div>
     <div class="due"><label>Durata (ore)<input id="fdu" type="number" inputmode="decimal" min="0.25" step="0.25" value="${du}" placeholder="2 (stimata)"></label>
       <label>Entro il<input id="fd" type="date" value="${esc(scad)}"></label></div>
-    <div class="due"><label>Appuntamento: giorno<input id="fg" type="date" value="${esc(giorno0)}"></label>
+    <label>Appuntamento <span class="facolt">(solo gli orari liberi di ${esc(NOME)})</span></label>
+    <div class="gs" id="fgs"></div><div class="os" id="fos"></div>
+    <div class="due" id="fmano" hidden><label>Giorno<input id="fg" type="date" value="${esc(giorno0)}"></label>
       <label>Ora<input id="fo" type="time" step="900" value="${esc(ora0)}"></label></div>
-    <div class="r" style="margin-top:-4px">Va nel calendario solo con l'appuntamento. Senza giorno resta nell'elenco «Senza appuntamento».</div>
+    <div class="r" style="margin-top:2px"><span id="fscelto"></span> <a href="#" id="faltro">altro orario</a></div>
+    <div class="r">Va nel calendario solo con l'appuntamento. Senza giorno resta nell'elenco «Senza appuntamento».</div>
     ${nuovo ? `<label>Responsabile (chi controlla)<select id="fps">${RESPONSABILI.map(r => `<option${r === "Eric" ? " selected" : ""}>${r}</option>`).join("")}</select></label>` : ""}
     <label>Note<textarea id="fnt" rows="2">${esc(x.nt || "")}</textarea></label>
     ${e ? `<div class="r">Appuntamento: ${pezzi.map(p => `${dataLunga(p.a)} ${hhmm(minDi(p.a))}–${hhmm(minDi(p.b))}`).join(" · ")}</div>` : ""}
@@ -384,6 +424,26 @@ function foglio() {
     ${e ? `<button id="fauto">Togli l'appuntamento</button>` : ""}<button id="fchiudi">Chiudi</button>`;
   f.dataset.id = selez; f.className = "on"; $("piu").hidden = true;
   let sceltoLv = lv;
+  // Eric 09/12: orari liberi come da Apple (orariLiberi): giorno → orari; il clic riempie giorno e ora
+  let gSel = giorno0;
+  const durNow = () => ({id: nuovo ? "__nuovo" : x.id, du: parseFloat(String($("fdu").value).replace(",", ".")) || ""});
+  const scrivi = () => {
+    const g = $("fg").value, o = $("fo").value;
+    $("fscelto").innerHTML = g ? `Scelto: <b>${dataLunga(new Date(g + "T12:00"))} alle ${esc(o || "08:00")}</b>` : "Nessun appuntamento.";
+  };
+  const orari = () => {
+    const gg = giorniLiberi(righe, durNow(), new Date(), 10);
+    if (!gSel || !gg.some(([d]) => iso(d) === gSel)) gSel = iso((gg.find(([, l]) => l.length) || gg[0])[0]);
+    $("fgs").innerHTML = gg.map(([d, l]) => `<button type="button" data-g="${iso(d)}" class="${iso(d) === gSel ? "on" : ""}"${l.length ? "" : " disabled"}><small>${dataLunga(d).split(" ")[0].slice(0, 3)}</small><b>${d.getDate()}</b></button>`).join("");
+    const l = (gg.find(([d]) => iso(d) === gSel) || [0, []])[1];
+    $("fos").innerHTML = l.length ? l.map(m => `<button type="button" data-m="${hhmm(m)}" class="${$("fg").value === gSel && $("fo").value === hhmm(m) ? "on" : ""}">${hhmm(m)}</button>`).join("") : `<span class="r">Nessun orario libero.</span>`;
+    $("fgs").querySelectorAll("[data-g]").forEach(bt => bt.onclick = () => { gSel = bt.dataset.g; orari(); });
+    $("fos").querySelectorAll("[data-m]").forEach(bt => bt.onclick = () => { $("fg").value = gSel; $("fo").value = bt.dataset.m; scrivi(); orari(); });
+    scrivi();
+  };
+  orari();
+  $("fdu").oninput = orari; $("fg").onchange = scrivi; $("fo").onchange = scrivi;
+  $("faltro").onclick = ev => { ev.preventDefault(); $("fmano").hidden = !$("fmano").hidden; };
   $("flv").onclick = ev => { const b = ev.target.closest("button"); if (!b) return; sceltoLv = Number(b.dataset.lv); $("flv").querySelectorAll("button").forEach(n => n.classList.toggle("on", n === b)); };
   if ($("fauto")) $("fauto").onclick = () => { const id = selez; selez = null; foglio(); salva(id, {inizio: null}); };
   $("fchiudi").onclick = () => { selez = null; foglio(); };
