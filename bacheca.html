@@ -180,7 +180,7 @@ button.pri:hover{background:var(--blue-ink)}
 <details class="arch" id="arch" hidden><summary id="archt"></summary><div id="archl"></div></details>
 
 <div class="foot">Trascina un cartellino su una faccia o in una colonna, oppure cliccalo e poi clicca una faccia. Per cambiare colonna a un cartellino assegnato, trascinalo. Le segnalazioni dal telefono arrivano da sole in «Da assegnare» (o già alla persona scelta).<br>
-Matita: modifica · Omino con +: dividi con un'altra persona (le copie avanzano insieme) · Omino con −: togli questa persona · Cestino: elimina.</div>
+Matita: modifica · Omino con +: dividi con un'altra persona (le copie avanzano insieme) · Omino con −: togli questa persona · Cestino: elimina. <span style="opacity:.6">· Versione 22</span></div>
 
 <script>
 const S=["Assegnata","In lavorazione","Da verificare","Chiusa"];
@@ -364,6 +364,10 @@ async function carica(){
   primaVolta=false;
   tCarica=setTimeout(carica,document.hidden?60000:15000);
 }
+// Eric 09/12: se la pagina resta aperta per ore (es. nella piattaforma), si ricarica da sola per prendere la versione nuova,
+// ma solo quando non si sta modificando, trascinando o eliminando niente.
+const APERTA=Date.now();
+setInterval(()=>{if(Date.now()-APERTA>3*36e5&&!drag&&!edit&&!delAsk&&!sel&&pending===0&&!$('t').value)location.reload()},5*60*1000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)carica()});
 render();carica();
 </script>

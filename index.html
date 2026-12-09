@@ -293,6 +293,9 @@ $("chi").addEventListener("change", () => scrivi("cantieri-chi", $("chi").value)
 
 // ---------- più problemi per lo stesso appartamento (Eric 03/12, idea di Massimiliano), ognuno con le sue foto.
 // problemi = [{testo, foto: [{id, url, buf}]}]; le foto restano nel telefono (IndexedDB) finché non sono partite.
+// Eric 09/12: su Android il pulsante unico apriva solo la galleria → due pulsanti (fotocamera diretta + galleria).
+// Su iPhone resta un pulsante solo: il telefono chiede da sé «Scatta foto / Libreria».
+const ANDROID = /Android/i.test(navigator.userAgent);
 let problemi = [{testo: "", ex: "", costo: "", gar: false, foto: []}];
 // «1.200,50» / «150» / «150 €» → 1200.5 / 150; vuoto o non valido → null
 const euro = v => { let t = String(v ?? "").replace(/[€\s]/g, ""); if (!t) return null;
@@ -307,7 +310,9 @@ function disegnaProblemi(fuoco) {
       <div class="prob-ex"><span>Chi esegue</span><input type="text" data-ex="${i}" placeholder="facoltativo, es. Sami (decoratore)" autocomplete="off" autocapitalize="words">
         <div class="chips">${suggerimenti.esecutori.slice(0, 6).map(x => `<button type="button" class="chip" data-exc="${i}" aria-pressed="${(p.ex || "").trim() === x}">${x.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]))}</button>`).join("")}</div></div>
       <div class="prob-foto">${p.foto.map((f, j) => `<span class="mini"><img src="${f.url}" alt="foto"><button type="button" aria-label="Togli la foto" data-tf="${i}:${j}">✕</button></span>`).join("")}
-        <label>📷 Foto<input type="file" accept="image/*" multiple data-foto="${i}"></label></div>
+        ${ANDROID ? `<label>📷 Scatta foto<input type="file" accept="image/*" capture="environment" data-foto="${i}"></label>
+        <label>🖼️ Galleria<input type="file" accept="image/*" multiple data-foto="${i}"></label>`
+                  : `<label>📷 Foto<input type="file" accept="image/*" multiple data-foto="${i}"></label>`}</div>
       <div class="prob-costo"><label>Costo stimato (€)<input type="text" inputmode="decimal" data-costo="${i}" placeholder="facoltativo, es. 150" autocomplete="off"></label>
         <label class="gar${p.gar ? " on" : ""}"><input type="checkbox" data-gar="${i}"${p.gar ? " checked" : ""}> In garanzia</label></div>`;
     d.querySelector("textarea").value = p.testo;
