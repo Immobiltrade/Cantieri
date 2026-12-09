@@ -375,8 +375,8 @@ function disegna() {
     }
     h += `<h2 class="giorno" style="border-left-color:#2f6fd0;margin-top:6px">Da fissare (${daFissare.length})</h2>`;
     h += daFissare.length ? daFissare.map(x => scheda(x)).join("") : `<div class="vuoto">Tutti i lavori hanno l'appuntamento 👍</div>`;
-    if (sospese.length) h += `<h2>Sospese (${sospese.length})</h2>` + sospese.map(x => scheda(x)).join("");
     if (fatte.length) h += `<h2>Fatte, da controllare (${fatte.length})</h2>` + fatte.map(x => scheda(x)).join("");
+    if (sospese.length) h += `<h2>Sospese (${sospese.length})</h2>` + sospese.map(x => scheda(x)).join("");   // Eric 09/12: in fondo
   }
   $("lista").innerHTML = h;
   if (vista === "cal") {
