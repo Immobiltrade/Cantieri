@@ -64,6 +64,7 @@ header h1 span{color:var(--arancio)}
 #dafissare .vf .c{font-weight:700;text-transform:uppercase;font-size:12px}
 #dafissare .vf .sc{font-size:12px;color:var(--grigio)}
 #dafissare .vf button{border:0;background:var(--blu2);color:#fff;border-radius:8px;padding:9px 10px;font:inherit;font-weight:600;font-size:13px;white-space:nowrap}
+#dafissare .vf button.vx{background:none;color:var(--grigio);font-size:18px;font-weight:700;padding:6px 8px;margin:-4px -6px -4px -4px}
 #dafissare .vuoto{color:var(--grigio);font-size:13px;padding:0 2px 8px}
 .ev.oltre{background-image:repeating-linear-gradient(135deg,transparent 0 8px,rgba(209,49,43,.10) 8px 16px)}
 .linea{position:absolute;left:0;right:0;border-top:2px solid #d1312b;z-index:4}
@@ -355,7 +356,10 @@ function disegna() {
   $("dafissare").innerHTML = `<h2>Senza appuntamento (${nf.length})</h2>` + (nf.length ? nf.map(x => `<div class="vf" style="border-left-color:${COL_LV[livello(x)]}">
       <div class="tx"><div class="c">${esc(x.ca || "")}${x.pr ? " · " + esc(x.pr) : ""}</div><div>${esc(x.t)}</div>
       <div class="sc">${LIVELLI[livello(x)]}${x.d ? " · entro il " + x.d.slice(8, 10) + "/" + x.d.slice(5, 7) : ""}${x.du ? " · " + String(x.du).replace(".", ",") + " ore" : ""}</div></div>
-      <button type="button" data-app="${esc(x.id)}">📅 Prendi appuntamento</button></div>`).join("") : `<div class="vuoto">Tutti i lavori hanno l'appuntamento.</div>`);
+      <button type="button" data-app="${esc(x.id)}">📅 Prendi appuntamento</button>
+      <button type="button" class="vx" data-del="${esc(x.id)}" title="Elimina" aria-label="Elimina">✕</button></div>`).join("") : `<div class="vuoto">Tutti i lavori hanno l'appuntamento.</div>`);
+  // Eric 12/12: ✕ anche qui = elimina (con conferma), come la ✕ nel calendario
+  $("dafissare").querySelectorAll("[data-del]").forEach(b => b.onclick = () => elimina(b.dataset.del));
   $("dafissare").querySelectorAll("[data-app]").forEach(b => b.onclick = () => { selez = b.dataset.app; foglio(); setTimeout(() => $("fg") && $("fg").focus(), 250); });
   foglio();
 }
